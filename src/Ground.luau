@@ -98,7 +98,7 @@ local function plane(context, cframe: CFrame, width: number, texture: string, op
 	return part, decal
 end
 
-function Ground.texture(context, source): string
+function Ground.texture(context, source: any): string
 	if source == nil then
 		return ""
 	end

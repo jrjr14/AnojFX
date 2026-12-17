@@ -197,12 +197,12 @@ function Tween.create(instance: Instance, time: number, goals: { [string]: any }
 	if not Tween.isCustom(style) then
 		return TweenService:Create(instance, Util.tweenInfo(time, style, direction, 0, false, delay), goals)
 	end
-	local direction = if typeof(direction) == "EnumItem" then (direction :: Enum.EasingDirection).Name else direction
+	local easing = if typeof(direction) == "EnumItem" then (direction :: Enum.EasingDirection).Name else direction
 	return setmetatable({
 		Instance = instance,
 		Time = time,
 		Style = style,
-		Direction = direction or "Out",
+		Direction = easing or "Out",
 		Delay = delay or 0,
 		PlaybackState = Enum.PlaybackState.Begin,
 		Completed = Signal.new(),
