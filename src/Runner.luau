@@ -68,7 +68,30 @@ function Handle:stop()
 	self.Finished:Destroy()
 end
 
+function Handle:finish()
+	if not self._playing or self._finishing then
+		return
+	end
+	self._finishing = true
+	local definition = self._definition
+	if type(definition.finish) ~= "function" then
+		self:stop()
+		return
+	end
+	local context = self.context
+	context.persist = false
+	context.scope:add(task.delay(definition.finishTime or 5, function()
+		self:stop()
+	end))
+	local ok, problem = xpcall(definition.finish, debug.traceback, context, self.params)
+	if not ok then
+		warn(string.format("[AnojFX] finish in effect '%s' error: %s", self.name, tostring(problem)))
+		self:stop()
+	end
+end
+
 Handle.Stop = Handle.stop
+Handle.Finish = Handle.finish
 Handle.Destroy = Handle.stop
 Handle.destroy = Handle.stop
 
@@ -344,10 +367,10 @@ function Runner.run(definition, player: Player?, params: { [string]: any }?, own
 		end
 		while scope:isAlive() do
 			local remaining = context._lingerUntil - os.clock()
-			if remaining <= 0 and not persist then
+			if remaining <= 0 and not context.persist then
 				break
 			end
-			task.wait(if persist then 0.5 else math.min(remaining, 0.25))
+			task.wait(if context.persist then 0.5 else math.max(math.min(remaining, 0.25), 0))
 		end
 		handle:stop()
 	end)

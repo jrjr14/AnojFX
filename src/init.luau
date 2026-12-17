@@ -20,7 +20,7 @@ export type ShakeHandle = Types.ShakeHandle
 
 local AnojFX = {}
 
-AnojFX.version = "0.4.0"
+AnojFX.version = "0.5.0"
 AnojFX.Pool = Pool
 
 AnojFX.Scope = require(script.Scope)

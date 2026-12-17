@@ -258,6 +258,8 @@ export type Definition = {
 	name: string?,
 	play: (fx: Context, params: Params) -> (),
 	stop: ((fx: Context, params: Params) -> ())?,
+	finish: ((fx: Context, params: Params) -> ())?,
+	finishTime: number?,
 	replicate: boolean?,
 	cooldown: number?,
 	limit: number?,
@@ -284,6 +286,7 @@ export type Handle = {
 	context: Context,
 	Finished: Signal<()>,
 	stop: (self: Handle) -> (),
+	finish: (self: Handle) -> (),
 	wait: (self: Handle) -> (),
 	isPlaying: (self: Handle) -> boolean,
 }

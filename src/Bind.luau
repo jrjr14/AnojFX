@@ -43,7 +43,7 @@ local function stopOne(watch: Watch, name: string)
 	if entry then
 		watch.effects[name] = nil
 		if entry.handle then
-			entry.handle:stop()
+			entry.handle:finish()
 		end
 	end
 end

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+### Baru
+- Field `finish(fx, params)` dan `finishTime` di definisi efek, serta `handle:finish()`. Efek bisa memudar dulu (misalnya dengan `fx:fadeOut`) sebelum dihentikan.
+
+### Berubah
+- `AnojFX.unbind`, nilai baru di `AnojFX.bind`, dan model yang keluar dari game sekarang mengakhiri efek menetap lewat `finish`, jadi aura memudar, tidak hilang mendadak.
+
 ## 0.4.0
 
 ### Baru

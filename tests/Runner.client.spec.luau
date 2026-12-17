@@ -121,6 +121,69 @@ return function(t, root)
 		expect.falsy(handle:isPlaying())
 	end)
 
+	t.test("finish lets a persistent effect fade before it stops", function()
+		local finished = false
+		local definition = define({
+			play = function() end,
+			finish = function(fx)
+				finished = true
+				fx:linger(0.4)
+			end,
+		})
+		local handle = Runner.run(definition, nil, { at = cameraPoint(5) }, false, true)
+		task.wait(0.1)
+		handle:finish()
+		expect.truthy(finished)
+		task.wait(0.1)
+		expect.truthy(handle:isPlaying())
+		task.wait(0.9)
+		expect.falsy(handle:isPlaying())
+	end)
+
+	t.test("finish without a finish function stops at once", function()
+		local definition = define({ play = function() end })
+		local handle = Runner.run(definition, nil, { at = cameraPoint(5) }, false, true)
+		handle:finish()
+		expect.falsy(handle:isPlaying())
+	end)
+
+	t.test("finishTime caps a finish that lingers too long", function()
+		local definition = define({
+			play = function() end,
+			finishTime = 0.3,
+			finish = function(fx)
+				fx:linger(30)
+			end,
+		})
+		local handle = Runner.run(definition, nil, { at = cameraPoint(5) }, false, true)
+		handle:finish()
+		task.wait(0.6)
+		expect.falsy(handle:isPlaying())
+	end)
+
+	t.test("a cleared bound effect calls finish", function()
+		Bind.start(Runner)
+		counter += 1
+		local name = "BindFinish" .. counter
+		local finished = false
+		Runner.register({
+			name = name,
+			play = function() end,
+			finish = function(fx)
+				finished = true
+				fx:linger(0.2)
+			end,
+		})
+		local model = Instance.new("Model")
+		model.Parent = workspace
+		Bind.set(model, name)
+		task.wait(0.1)
+		Bind.clear(model, name)
+		task.wait(0.05)
+		expect.truthy(finished)
+		model:Destroy()
+	end)
+
 	t.test("a bound effect on the local character is owned by the local player", function()
 		local character = Players.LocalPlayer.Character
 		if not character then

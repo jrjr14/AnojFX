@@ -139,6 +139,8 @@ Type yang diekspor: `Context`, `Definition`, `Handle`, `StartOptions`, `Params`,
 | `name` | nama ModuleScript | nama untuk `AnojFX.play` |
 | `play(fx, params)` | wajib | isi efeknya |
 | `stop(fx, params)` | – | dipanggil saat efek berakhir, sebelum dibersihkan |
+| `finish(fx, params)` | – | dipanggil saat `handle:finish()` atau `AnojFX.unbind`, supaya efek bisa memudar dulu (misalnya `fx:fadeOut`). Efek baru dihentikan setelah semua yang di-`linger` selesai. Tanpa `finish`, efek langsung dihentikan. |
+| `finishTime` | `5` | batas aman lamanya `finish` sebelum efek dihentikan paksa |
 | `replicate` | `false` | `true` berarti efek juga muncul di layar pemain lain |
 | `cooldown` | `0` | jeda minimal (detik) per pemain |
 | `limit` | – | jumlah maksimum instance yang jalan bersamaan per pemain; yang paling lama dihentikan |
@@ -222,7 +224,7 @@ fx:light(ground * CFrame.new(0, 2, 0), { color = Color3.fromRGB(255, 210, 150) }
 | `fx:loop(durasi, fn(alpha, elapsed, dt))` | loop Heartbeat; kembalikan `false` untuk berhenti |
 | `fx:every(interval, durasi, fn(i))` | ulangi fungsi setiap interval |
 | `fx:linger(detik)` | tahan efek tetap hidup selama sekian detik |
-| `fx:finish()` | akhiri efek sekarang |
+| `fx:finish()` | akhiri efek sekarang juga, tanpa menjalankan `finish` milik efek |
 
 ### Gerakan (Motion)
 Fungsi-fungsi ini menggantikan script lama seperti SimpleBobbing, Bobbing, RotateScript, Motor6DRotation, Motor6DMovement, Shake, Figure8MoveScript, SOD, HueShift, SillyTimescale, dan ParticleVisualizer. Semuanya berjalan di satu loop bersama. Hasilnya **bisa ditumpuk**, misalnya bob + spin pada objek yang sama. Kalau dihentikan, objek kembali ke posisi atau warna aslinya.
@@ -280,7 +282,7 @@ Opsi yang umum dipakai: `fadeIn`, `time`, `fadeOut`.
 |---|---|
 | `AnojFX.start({ effects, assets, ...kait })` | wajib dipanggil sekali di server **dan** di client. Kait dijelaskan di bagian [Kait untuk game](#kait-untuk-game) |
 | `AnojFX.hooks({ ...kait })` | pasang, ganti, atau lepas kait setelah `start`. Juga menerima `maxDelay`, `maxActive`, dan `poolSize`. |
-| `AnojFX.bind(model, nama, nilai?)` / `AnojFX.unbind(model, nama)` | efek menetap, misalnya aura. Disimpan sebagai attribute `AnojFX_<nama>` dan tag `AnojFXBound`, jadi pemain yang masuk belakangan atau yang baru menerima stream model itu tetap melihatnya. Panggil di server agar semua pemain melihat, atau di client untuk diri sendiri. Efek berjalan sampai di-`unbind`, nilainya berubah (efek diulang dengan `params.value` baru), atau modelnya keluar dari game. Efek menetap tidak dihitung di `maxActive` dan tidak dibatasi `maxDuration`. |
+| `AnojFX.bind(model, nama, nilai?)` / `AnojFX.unbind(model, nama)` | efek menetap, misalnya aura. Disimpan sebagai attribute `AnojFX_<nama>` dan tag `AnojFXBound`, jadi pemain yang masuk belakangan atau yang baru menerima stream model itu tetap melihatnya. Panggil di server agar semua pemain melihat, atau di client untuk diri sendiri. Efek berjalan sampai di-`unbind` (lewat `finish` efek, jadi bisa memudar), nilainya berubah (efek diulang dengan `params.value` baru), atau modelnya keluar dari game. Efek menetap tidak dihitung di `maxActive` dan tidak dibatasi `maxDuration`. |
 | `AnojFX.bound(model)` | nama efek menetap yang sedang jalan di model itu (client) |
 | `AnojFX.lockCamera(alasan)` | kunci kamera untuk cutscene atau UI milik game. Efek yang sedang memegang kamera langsung melepasnya. Mengembalikan fungsi untuk membuka kunci; kunci baru lepas setelah semua alasan dibuka. |
 | `AnojFX.play(nama, params?)` | **client**: putar efek dan replikasi kalau `replicate`, lalu kembalikan `Handle`. **server**: kirim ke semua client (`params.player` = pemilik, `params.targets` = daftar pemain tertentu) |
@@ -300,7 +302,7 @@ Opsi yang umum dipakai: `fadeIn`, `time`, `fadeOut`.
 | `AnojFX.start({ poolSize = 64 })` | jumlah part cadangan per jenis (`Light`, `Rock`, `Debris`) yang disimpan untuk dipakai ulang. `0` mematikan pool. `AnojFX.Pool.clear()` mengosongkannya. |
 | `AnojFX.version` | versi paket |
 
-**Handle** (hasil `AnojFX.play`): `handle:stop()`, `handle:wait()`, `handle:isPlaying()`, `handle.Finished:Connect(fn)`.
+**Handle** (hasil `AnojFX.play`): `handle:stop()`, `handle:finish()` (akhiri lewat `finish` milik efek), `handle:wait()`, `handle:isPlaying()`, `handle.Finished:Connect(fn)`.
 
 ## Attribute di aset (diatur di Studio)
 
