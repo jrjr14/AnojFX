@@ -15,7 +15,7 @@ Tambahkan ke `wally.toml` project kamu:
 
 ```toml
 [dependencies]
-AnojFX = "jrjr14/anojfx@0.1.1"
+AnojFX = "jrjr14/anojfx@0.2.0"
 ```
 
 Lalu jalankan:
@@ -136,13 +136,15 @@ Tidak perlu `Destroy`, `Debris`, atau mengembalikan kamera secara manual.
 | `assets` | – | Folder atau nama folder di `AnojFXAssets` yang dicari lebih dulu |
 | `validate(player, params)` | – | **server**: kembalikan `false` untuk menolak permintaan client |
 | `server(player, params)` | – | **server**: logika server, misalnya damage atau hitbox |
+| `allowCharacter` | `false` | `true` agar client boleh mengirim `params.character` selain karakternya sendiri (misalnya efek di NPC atau target). Tanpa ini, server menolak permintaan seperti itu. |
+| `maxDelay` | `1.5` | efek pemain lain yang tiba lebih telat dari ini (detik) dilewati. Isi `math.huge` agar selalu diputar. |
 
 Aset dicari dengan urutan berikut: `assets` milik efek → folder `Assets` di dalam ModuleScript efek → semua folder dari `AnojFX.addAssets`. Path bisa memakai `/`, misalnya `fx:spawn("Meshes/ThinCircleShockwave")`.
 
 ## API `fx` (di dalam `play`)
 
 ### Data
-`fx.player`, `fx.character`, `fx.humanoid`, `fx.root`, `fx.params`, `fx.owner` (true kalau ini pemain lokal), `fx.name`
+`fx.player`, `fx.character`, `fx.humanoid`, `fx.root`, `fx.params`, `fx.owner` (true kalau ini pemain lokal), `fx.name`, `fx.latency` (detik keterlambatan paket untuk efek pemain lain, 0 untuk milik sendiri)
 
 ### Posisi
 | Fungsi | Hasil |
@@ -255,7 +257,8 @@ Opsi yang umum dipakai: `fadeIn`, `time`, `fadeOut`.
 
 | Fungsi | Hasil |
 |---|---|
-| `AnojFX.start({ effects, assets })` | wajib dipanggil sekali di server **dan** di client |
+| `AnojFX.start({ effects, assets, ...kait })` | wajib dipanggil sekali di server **dan** di client. Kait dijelaskan di bagian [Kait untuk game](#kait-untuk-game) |
+| `AnojFX.hooks({ ...kait })` | pasang, ganti, atau lepas kait setelah `start` |
 | `AnojFX.play(nama, params?)` | **client**: putar efek dan replikasi kalau `replicate`, lalu kembalikan `Handle`. **server**: kirim ke semua client (`params.player` = pemilik, `params.targets` = daftar pemain tertentu) |
 | `AnojFX.preview(nama, params?)` | putar efek lokal tanpa cooldown dan tanpa replikasi (untuk testing) |
 | `AnojFX.stop(nama?, player?)` | hentikan efek yang sedang jalan |
@@ -284,10 +287,47 @@ Emitter yang `Enabled = true` tanpa attribute dianggap kontinu, misalnya aura. E
 
 Efek berakhir otomatis setelah fungsi `play` selesai **dan** semua partikel, tween, atau suara yang dibuat lewat `fx` sudah habis.
 
+## Kait untuk game
+
+Kait menyambungkan AnojFX ke setting game kamu. Semuanya opsional dan hanya berlaku di client. Pasang lewat `AnojFX.start` atau `AnojFX.hooks`. Isi `false` untuk melepas kait.
+
+```lua
+AnojFX.start({
+	effects = ReplicatedStorage:WaitForChild("AnojFXEffects"),
+	color = function(player, params, name)
+		return accentOf(player)
+	end,
+	shake = function()
+		return settings.screenShake
+	end,
+	amount = function()
+		return if settings.fewerParticles then 0.5 else 1
+	end,
+	visible = function(player, params, name)
+		return not menuCovers()
+	end,
+	soundGroup = function(sound, name)
+		return SoundService.SFX
+	end,
+})
+```
+
+| Kait | Kembalian | Arti |
+|---|---|---|
+| `color(player, params, name)` | `Color3` / `ColorSequence` / `nil` | warna aksen pemilik efek. Objek hasil `fx:spawn` yang punya attribute `Accent = true` (beserta isinya) otomatis diwarnai. Juga dipakai `fx:light(posisi, { accent = true })` dan `fx:accent()`. |
+| `shake()` | `boolean` atau angka 0–1 | `false` mematikan shake, angka menjadi skala kekuatan. Attribute `AnojFXNoShake` (`AnojFX.setShake`) tetap berlaku. |
+| `amount()` | angka ≥ 0 | pengali global `EmitCount` untuk semua efek, dikalikan dengan `amount` per pemanggilan. `0` berarti tidak ada partikel `Emit`. |
+| `visible(player, params, name)` | `boolean` | `false` berarti efek tidak diputar di layar ini, termasuk efek milik sendiri |
+| `soundGroup(sound, name)` | `SoundGroup` / `nil` | SoundGroup untuk `fx:sound` dan suara di dalam template yang belum punya SoundGroup |
+
+Untuk guncangan di luar efek, panggil `AnojFX.Camera.shake(preset atau power, ...)`. Dengan begitu game cukup memakai satu sistem shake, dan kait `shake` berlaku juga di sana.
+
 ## Multiplayer dan keamanan
 
 - `replicate = true`: client yang memutar efek mengirim permintaan ke server, lalu server meneruskannya ke pemain lain. Pemain yang memutar langsung melihat efeknya tanpa delay jaringan.
 - Server memeriksa setiap permintaan: efek harus terdaftar dan `replicate = true`, ada rate limit (20 burst, 10/detik per pemain), cooldown, sanitasi parameter (tanpa NaN, maksimal 32 key, kedalaman 3), lalu `validate`.
+- `params.character` harus karakter milik pengirim. Selain itu permintaan ditolak, kecuali efeknya memakai `allowCharacter = true`. Instance lain di `params` tidak bisa dicek otomatis; periksa sendiri di `validate`.
+- Setiap paket diberi cap waktu `params.sent` (waktu server). Di layar pemain lain, efek yang tiba lebih telat dari `maxDelay` dilewati, dan lama keterlambatannya tersedia di `fx.latency` supaya efek bisa memajukan waktunya sendiri. Key `sent` dipakai AnojFX, jadi jangan dipakai untuk parameter lain.
 - Untuk damage atau hitbox, gunakan `server = function(player, params) ... end` atau logika server milikmu sendiri. Jangan percaya angka yang dikirim client.
 - Pemain bisa mematikan VFX pemain lain lewat `AnojFX.setEnabled(false)` dan mematikan shake lewat `AnojFX.setShake(false)`.
 

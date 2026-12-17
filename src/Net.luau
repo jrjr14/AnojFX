@@ -8,6 +8,7 @@ local MAX_KEYS = 32
 local MAX_STRING = 200
 local BUCKET_SIZE = 20
 local BUCKET_REFILL = 10
+local MAX_AGE = 5
 
 local ALLOWED = {
 	boolean = true,
@@ -64,6 +65,14 @@ local function sanitize(value: any, depth: number): any
 	return nil
 end
 
+local function stamp(sent: any): number
+	local now = workspace:GetServerTimeNow()
+	if type(sent) ~= "number" or sent ~= sent then
+		return now
+	end
+	return math.clamp(sent, now - MAX_AGE, now)
+end
+
 local function allow(player: Player): boolean
 	local now = os.clock()
 	local bucket = buckets[player]
@@ -111,6 +120,15 @@ function Net.server(runner, root: Instance)
 		if type(clean) ~= "table" then
 			clean = {}
 		end
+		local character = clean.character
+		if character ~= nil then
+			if typeof(character) ~= "Instance" then
+				clean.character = nil
+			elseif character ~= player.Character and definition.allowCharacter ~= true then
+				return
+			end
+		end
+		clean.sent = stamp(clean.sent)
 		if type(definition.validate) == "function" then
 			local ok, allowed = pcall(definition.validate, player, clean)
 			if not ok then
@@ -161,10 +179,12 @@ function Net.client(runner, root: Instance)
 end
 
 function Net.request(name: string, params)
+	local payload = if type(params) == "table" then table.clone(params) else {}
+	payload.sent = workspace:GetServerTimeNow()
 	if remote then
-		remote:FireServer(name, params)
+		remote:FireServer(name, payload)
 	else
-		table.insert(queue, { name, params })
+		table.insert(queue, { name, payload })
 	end
 end
 
@@ -174,6 +194,7 @@ function Net.broadcast(name: string, player: Player?, params, targets: { Player 
 		return
 	end
 	local clean = sanitize(params, 0) or {}
+	clean.sent = workspace:GetServerTimeNow()
 	if targets then
 		for _, target in targets do
 			remote:FireClient(target, name, player, clean)

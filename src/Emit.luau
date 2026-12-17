@@ -1,4 +1,5 @@
 local Util = require(script.Parent.Util)
+local Hooks = require(script.Parent.Hooks)
 
 local Emit = {}
 
@@ -40,6 +41,9 @@ local function playParticle(emitter: ParticleEmitter, scope, multiplier: number)
 					emitter.Enabled = false
 				end
 			end)
+		end
+		if multiplier <= 0 then
+			return
 		end
 		if count and count > 0 then
 			emitter:Emit(math.max(1, math.round(count * multiplier)))
@@ -118,7 +122,7 @@ end
 
 function Emit.play(root: Instance, scope, multiplier: number?): number
 	local longest = 0
-	local factor = multiplier or 1
+	local factor = (multiplier or 1) * Hooks.amount()
 	for _, instance in Util.each(root) do
 		local finish = 0
 		if instance:IsA("ParticleEmitter") then
@@ -142,7 +146,10 @@ end
 function Emit.burst(root: Instance, count: number?)
 	for _, emitter in Util.each(root, "ParticleEmitter") do
 		local particle = emitter :: ParticleEmitter
-		particle:Emit(count or number(particle, "EmitCount") or 1)
+		local amount = count or math.round((number(particle, "EmitCount") or 1) * Hooks.amount())
+		if amount > 0 then
+			particle:Emit(amount)
+		end
 	end
 end
 

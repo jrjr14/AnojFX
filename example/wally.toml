@@ -6,4 +6,4 @@ realm = "shared"
 private = true
 
 [dependencies]
-AnojFX = "jrjr14/anojfx@0.1.1"
+AnojFX = "jrjr14/anojfx@0.2.0"

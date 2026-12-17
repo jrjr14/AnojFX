@@ -6,8 +6,10 @@ local Signal = require(script.Parent.Signal)
 local Context = require(script.Parent.Context)
 local Camera = require(script.Parent.Camera)
 local Util = require(script.Parent.Util)
+local Hooks = require(script.Parent.Hooks)
 
 local Runner = {}
+Runner.maxDelay = 1.5
 Runner.registry = {}
 Runner.assetRoots = {}
 Runner.active = {}
@@ -78,7 +80,7 @@ local function folder(): Folder
 	return found
 end
 
-local cache = setmetatable({}, { __mode = "k" })
+local cache: { [Instance]: { [string]: Instance? } } = {}
 
 local function search(root: Instance, name: string): Instance?
 	if string.find(name, "/", 1, true) then
@@ -96,6 +98,9 @@ local function findIn(root: Instance, name: string): Instance?
 	if not list then
 		list = {}
 		cache[root] = list
+		root.Destroying:Once(function()
+			cache[root] = nil
+		end)
 	end
 	local found = list[name]
 	if found and found:IsDescendantOf(root) then
@@ -179,7 +184,13 @@ function Runner.ready(definition, player: Player?, minimum: number?): boolean
 end
 
 local function culled(definition, player: Player?, params, owner: boolean): boolean
-	if owner or not RunService:IsClient() then
+	if not RunService:IsClient() then
+		return false
+	end
+	if Hooks.has("visible") and Hooks.call("visible", player, params, definition.name) == false then
+		return true
+	end
+	if owner then
 		return false
 	end
 	local localPlayer = Players.LocalPlayer
@@ -224,6 +235,13 @@ end
 
 function Runner.run(definition, player: Player?, params: { [string]: any }?, owner: boolean)
 	local input = params or {}
+	local latency = 0
+	if not owner and type(input.sent) == "number" then
+		latency = math.max(0, workspace:GetServerTimeNow() - input.sent)
+		if latency > (definition.maxDelay or Runner.maxDelay) then
+			return nil
+		end
+	end
 	if culled(definition, player, input, owner) then
 		return nil
 	end
@@ -233,6 +251,7 @@ function Runner.run(definition, player: Player?, params: { [string]: any }?, own
 	local scope = Scope.new()
 	local context = Context.new(Runner, definition, player, input, owner)
 	context.scope = scope
+	context.latency = latency
 	local handle = Handle.new(definition, context)
 	context._handle = handle
 	Runner.active[handle] = true

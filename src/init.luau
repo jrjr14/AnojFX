@@ -4,6 +4,7 @@ local ContentProvider = game:GetService("ContentProvider")
 
 local Runner = require(script.Runner)
 local Net = require(script.Net)
+local Hooks = require(script.Hooks)
 
 local AnojFX = {}
 
@@ -72,8 +73,29 @@ function AnojFX.addAssets(container: Instance)
 	return AnojFX
 end
 
-function AnojFX.start(options: { effects: Instance?, assets: Instance?, motion: boolean? }?)
+export type StartOptions = {
+	effects: Instance?,
+	assets: Instance?,
+	motion: boolean?,
+	maxDelay: number?,
+	color: ((player: Player?, params: { [string]: any }, name: string) -> (Color3 | ColorSequence)?)?,
+	shake: (() -> (boolean | number)?)?,
+	amount: (() -> number?)?,
+	visible: ((player: Player?, params: { [string]: any }, name: string) -> boolean?)?,
+	soundGroup: ((sound: Sound, name: string) -> SoundGroup?)?,
+}
+
+function AnojFX.hooks(options: StartOptions)
+	Hooks.set(options)
+	return AnojFX
+end
+
+function AnojFX.start(options: StartOptions?)
 	if options then
+		Hooks.set(options)
+		if type(options.maxDelay) == "number" then
+			Runner.maxDelay = options.maxDelay
+		end
 		if options.assets then
 			AnojFX.addAssets(options.assets)
 		end

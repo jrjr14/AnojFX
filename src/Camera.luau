@@ -3,6 +3,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Util = require(script.Parent.Util)
+local Hooks = require(script.Parent.Hooks)
 
 local Camera = {}
 
@@ -36,9 +37,8 @@ local function camera(): Camera
 	return workspace.CurrentCamera
 end
 
-local function shakeDisabled(): boolean
-	local player = Players.LocalPlayer
-	return player ~= nil and player:GetAttribute("AnojFXNoShake") == true
+local function shakeScale(): number
+	return Hooks.shakeScale(Players.LocalPlayer)
 end
 
 local function strength(shake, time: number): number
@@ -120,7 +120,8 @@ local function bind()
 			return
 		end
 		local current = camera()
-		local nextOffset = if shakeDisabled() then CFrame.identity else offset(now())
+		local scale = shakeScale()
+		local nextOffset = if scale <= 0 then CFrame.identity else CFrame.identity:Lerp(offset(now()), scale)
 		current.CFrame = current.CFrame * nextOffset
 		applied = nextOffset
 	end)

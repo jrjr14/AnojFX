@@ -9,6 +9,7 @@ local Ground = require(script.Parent.Ground)
 local Tween = require(script.Parent.Tween)
 local Curve = require(script.Parent.Curve)
 local Motion = require(script.Parent.Motion)
+local Hooks = require(script.Parent.Hooks)
 
 export type Target = CFrame | Vector3 | Instance
 
@@ -30,6 +31,8 @@ function Context.new(runner, definition, player: Player?, params: { [string]: an
 	self._lingerUntil = 0
 	self._spawned = {}
 	self._handle = nil
+	self._accent = nil
+	self.latency = 0
 
 	local character = params.character
 	if typeof(character) ~= "Instance" then
@@ -179,6 +182,7 @@ function Context:spawn(asset: string | Instance, at: Target?, options: { [string
 		end
 	end
 
+	self:_applyHooks(clone)
 	clone.Parent = options.parent or self._runner.folder
 	self.scope:add(clone)
 	table.insert(self._spawned, clone)
@@ -194,6 +198,41 @@ function Context:spawn(asset: string | Instance, at: Target?, options: { [string
 		self:linger(length)
 	end
 	return clone
+end
+
+function Context:accent(): (Color3 | ColorSequence)?
+	if self._accent == nil then
+		local value = Hooks.call("color", self.player, self.params, self.name)
+		local kind = typeof(value)
+		self._accent = if kind == "Color3" or kind == "ColorSequence" then value else false
+	end
+	return self._accent or nil
+end
+
+function Context:_soundGroup(sound: Sound)
+	if sound.SoundGroup or not Hooks.has("soundGroup") then
+		return
+	end
+	local group = Hooks.call("soundGroup", sound, self.name)
+	if typeof(group) == "Instance" and group:IsA("SoundGroup") then
+		sound.SoundGroup = group
+	end
+end
+
+function Context:_applyHooks(root: Instance)
+	local accent = self:accent()
+	if accent then
+		for _, instance in Util.each(root) do
+			if instance:GetAttribute("Accent") == true then
+				self:recolor(instance, accent)
+			end
+		end
+	end
+	if Hooks.has("soundGroup") then
+		for _, sound in Util.each(root, "Sound") do
+			self:_soundGroup(sound :: Sound)
+		end
+	end
 end
 
 function Context:play(target: Instance, amount: number?): number
@@ -316,7 +355,10 @@ function Context:light(at: Target?, options: { [string]: any }?): BasePart
 	part.Size = Vector3.one * 0.2
 	part.CFrame = Util.toCFrame(at) or self:origin()
 	local light = Instance.new("PointLight")
-	light.Color = options.color or Color3.new(1, 1, 1)
+	local accent = if options.accent == true then self:accent() else nil
+	light.Color = options.color
+		or (if typeof(accent) == "ColorSequence" then accent.Keypoints[1].Value else accent)
+		or Color3.new(1, 1, 1)
 	light.Range = options.range or 16
 	light.Brightness = 0
 	light.Shadows = options.shadows == true
@@ -529,6 +571,7 @@ function Context:sound(sound: string | number | Sound, parent: Instance?, proper
 	for property, value in properties or {} do
 		(instance :: any)[property] = value
 	end
+	self:_soundGroup(instance)
 	instance.Parent = parent or self.root or self._runner.folder
 	self.scope:add(instance)
 	instance:Play()
