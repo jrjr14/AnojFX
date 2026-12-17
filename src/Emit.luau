@@ -19,7 +19,19 @@ local function later(scope, delay: number, callback: () -> ())
 	scope:add(task.delay(delay, callback))
 end
 
-local function playParticle(emitter: ParticleEmitter, scope, multiplier: number): number
+local BASE_RATE = "AnojFXBaseRate"
+
+function Emit.scaleRate(emitter: ParticleEmitter, amount: number): boolean
+	local base = emitter:GetAttribute(BASE_RATE)
+	if type(base) ~= "number" then
+		base = emitter.Rate
+		emitter:SetAttribute(BASE_RATE, base)
+	end
+	emitter.Rate = (base :: number) * amount
+	return amount > 0
+end
+
+local function playParticle(emitter: ParticleEmitter, scope, multiplier: number, quality: number): number
 	local delay = number(emitter, "EmitDelay") or 0
 	local duration = number(emitter, "EmitDuration")
 	local count = number(emitter, "EmitCount")
@@ -29,12 +41,15 @@ local function playParticle(emitter: ParticleEmitter, scope, multiplier: number)
 	if duration or count then
 		emitter.Enabled = false
 	end
+	if continuous and not duration and not count then
+		emitter.Enabled = Emit.scaleRate(emitter, quality)
+	end
 
 	later(scope, delay, function()
 		if not emitter.Parent then
 			return
 		end
-		if duration and duration > 0 then
+		if duration and duration > 0 and Emit.scaleRate(emitter, quality) then
 			emitter.Enabled = true
 			later(scope, duration, function()
 				if emitter.Parent then
@@ -122,11 +137,12 @@ end
 
 function Emit.play(root: Instance, scope, multiplier: number?): number
 	local longest = 0
-	local factor = (multiplier or 1) * Hooks.amount()
+	local quality = Hooks.amount()
+	local factor = (multiplier or 1) * quality
 	for _, instance in Util.each(root) do
 		local finish = 0
 		if instance:IsA("ParticleEmitter") then
-			finish = playParticle(instance, scope, factor)
+			finish = playParticle(instance, scope, factor, quality)
 		elseif instance:IsA("Beam") then
 			finish = playBeam(instance, scope)
 		elseif instance:IsA("Sound") then
@@ -158,7 +174,14 @@ function Emit.stop(root: Instance)
 end
 
 function Emit.start(root: Instance)
-	Util.setEnabled(root, true)
+	local quality = Hooks.amount()
+	for _, instance in Util.each(root) do
+		if instance:IsA("ParticleEmitter") then
+			instance.Enabled = Emit.scaleRate(instance, quality)
+		elseif Util.isEffect(instance) then
+			(instance :: any).Enabled = true
+		end
+	end
 end
 
 function Emit.clear(root: Instance)

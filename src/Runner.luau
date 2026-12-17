@@ -10,6 +10,8 @@ local Hooks = require(script.Parent.Hooks)
 
 local Runner = {}
 Runner.maxDelay = 1.5
+Runner.maxActive = 64
+Runner.count = 0
 Runner.registry = {}
 Runner.assetRoots = {}
 Runner.active = {}
@@ -25,6 +27,7 @@ function Handle.new(definition, context)
 		name = definition.name,
 		player = context.player,
 		params = context.params,
+		owner = context.owner,
 		started = os.clock(),
 		context = context,
 		Finished = Signal.new(),
@@ -48,12 +51,15 @@ function Handle:stop()
 		return
 	end
 	self._playing = false
-	Runner.active[self] = nil
+	if Runner.active[self] then
+		Runner.active[self] = nil
+		Runner.count -= 1
+	end
 	local definition = self._definition
 	if type(definition.stop) == "function" then
 		local ok, problem = xpcall(definition.stop, debug.traceback, self.context, self.params)
 		if not ok then
-			warn(string.format("[AnojFX] stop di efek '%s' error: %s", self.name, tostring(problem)))
+			warn(string.format("[AnojFX] stop in effect '%s' error: %s", self.name, tostring(problem)))
 		end
 	end
 	self.context.scope:destroy()
@@ -142,22 +148,22 @@ function Runner.findAsset(definition, name: string | Instance): Instance
 			return found
 		end
 	end
-	error(string.format("[AnojFX] aset '%s' tidak ditemukan untuk efek '%s'", tostring(name), tostring(definition.name)), 3)
+	error(string.format("[AnojFX] asset '%s' not found for effect '%s'", tostring(name), tostring(definition.name)), 3)
 end
 
 function Runner.define(definition)
-	assert(type(definition) == "table", "[AnojFX] AnojFX.effect butuh sebuah tabel")
-	assert(type(definition.play) == "function", "[AnojFX] efek butuh fungsi play(fx, params)")
+	assert(type(definition) == "table", "[AnojFX] AnojFX.effect needs a table")
+	assert(type(definition.play) == "function", "[AnojFX] an effect needs a play(fx, params) function")
 	return definition
 end
 
 function Runner.register(definition, fallbackName: string?, module: Instance?)
 	Runner.define(definition)
 	definition.name = definition.name or fallbackName
-	assert(type(definition.name) == "string", "[AnojFX] efek butuh nama")
+	assert(type(definition.name) == "string", "[AnojFX] an effect needs a name")
 	local existing = Runner.registry[definition.name]
 	if existing and existing ~= definition then
-		warn(string.format("[AnojFX] efek '%s' didaftarkan dua kali, yang terakhir dipakai", definition.name))
+		warn(string.format("[AnojFX] effect '%s' was registered twice, the last one is used", definition.name))
 	end
 	definition.module = definition.module or module
 	Runner.registry[definition.name] = definition
@@ -187,7 +193,7 @@ local function culled(definition, player: Player?, params, owner: boolean): bool
 	if not RunService:IsClient() then
 		return false
 	end
-	if Hooks.has("visible") and Hooks.call("visible", player, params, definition.name) == false then
+	if Hooks.has("visible") and Hooks.call("visible", player, params, definition.name, owner) == false then
 		return true
 	end
 	if owner then
@@ -233,6 +239,33 @@ local function enforceLimit(definition, player: Player?)
 	end
 end
 
+local function makeRoom(owner: boolean): boolean
+	local maximum = Runner.maxActive
+	if not maximum or maximum <= 0 or Runner.count < maximum then
+		return true
+	end
+	if not owner then
+		return false
+	end
+	local oldest = nil
+	for handle in Runner.active do
+		if not handle.owner and (oldest == nil or handle.started < oldest.started) then
+			oldest = handle
+		end
+	end
+	if not oldest then
+		for handle in Runner.active do
+			if oldest == nil or handle.started < oldest.started then
+				oldest = handle
+			end
+		end
+	end
+	if oldest then
+		oldest:stop()
+	end
+	return true
+end
+
 function Runner.run(definition, player: Player?, params: { [string]: any }?, owner: boolean)
 	local input = params or {}
 	local latency = 0
@@ -246,6 +279,9 @@ function Runner.run(definition, player: Player?, params: { [string]: any }?, own
 		return nil
 	end
 	enforceLimit(definition, player)
+	if not makeRoom(owner) then
+		return nil
+	end
 	folder()
 
 	local scope = Scope.new()
@@ -255,6 +291,7 @@ function Runner.run(definition, player: Player?, params: { [string]: any }?, own
 	local handle = Handle.new(definition, context)
 	context._handle = handle
 	Runner.active[handle] = true
+	Runner.count += 1
 
 	scope:add(function()
 		Camera.release(context, definition.release or 0.5)
@@ -266,7 +303,7 @@ function Runner.run(definition, player: Player?, params: { [string]: any }?, own
 	local thread = task.spawn(function()
 		local ok, problem = xpcall(definition.play, debug.traceback, context, input)
 		if not ok then
-			warn(string.format("[AnojFX] efek '%s' error: %s", definition.name, tostring(problem)))
+			warn(string.format("[AnojFX] effect '%s' error: %s", definition.name, tostring(problem)))
 			handle:stop()
 			return
 		end

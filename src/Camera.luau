@@ -132,7 +132,7 @@ local function resolve(power, duration, roughness, options)
 	if type(power) == "string" then
 		preset = Camera.presets[power]
 		if not preset then
-			warn("[AnojFX] preset shake tidak dikenal:", power)
+			warn("[AnojFX] unknown shake preset:", power)
 			preset = Camera.presets.bump
 		end
 	end
@@ -304,6 +304,43 @@ end
 
 function Camera.cframe(): CFrame
 	return camera().CFrame
+end
+
+local locks: { [string]: boolean } = {}
+
+function Camera.locked(): boolean
+	return next(locks) ~= nil
+end
+
+function Camera.settle()
+	if controller then
+		Camera.release(controller, 0)
+	end
+	local entry = returning
+	if entry then
+		returning = nil
+		entry.tween:Cancel()
+		local state = entry.state
+		local current = camera()
+		current.FieldOfView = state.fieldOfView
+		current.CameraType = state.cameraType
+		if state.subject and state.subject.Parent then
+			current.CameraSubject = state.subject
+		end
+	end
+end
+
+function Camera.lock(reason: string): () -> ()
+	assert(type(reason) == "string", "[AnojFX] Camera.lock needs a reason string")
+	locks[reason] = true
+	Camera.settle()
+	return function()
+		Camera.unlock(reason)
+	end
+end
+
+function Camera.unlock(reason: string)
+	locks[reason] = nil
 end
 
 return Camera

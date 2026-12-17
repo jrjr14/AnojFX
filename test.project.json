@@ -1,0 +1,12 @@
+{
+  "name": "AnojFXTests",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "AnojFX": { "$path": "src" }
+    },
+    "ServerStorage": {
+      "AnojFXTests": { "$path": "tests" }
+    }
+  }
+}

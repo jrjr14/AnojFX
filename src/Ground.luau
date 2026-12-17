@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 
 local Util = require(script.Parent.Util)
+local Pool = require(script.Parent.Pool)
 
 local Ground = {}
 
@@ -86,7 +87,7 @@ local function plane(context, cframe: CFrame, width: number, texture: string, op
 	local decal = Instance.new("Decal")
 	decal.Face = Enum.NormalId.Top
 	decal.Texture = texture
-	decal.Color3 = options.color or Color3.new(1, 1, 1)
+	decal.Color3 = context:_color(options, Color3.new(1, 1, 1))
 	decal.Transparency = 1
 	decal.ZIndex = options.zIndex or 1
 	decal.Parent = part
@@ -116,7 +117,7 @@ function Ground.texture(context, source): string
 	if ok and type(texture) == "string" then
 		return texture
 	end
-	error(string.format("[AnojFX] '%s' bukan texture", instance:GetFullName()), 3)
+	error(string.format("[AnojFX] '%s' is not a texture", instance:GetFullName()), 3)
 end
 
 function Ground.crack(context, texture, at, options)
@@ -196,21 +197,26 @@ function Ground.rocks(context, options)
 			if result and not BLOCKED_MATERIALS[result.Material] then
 				local width = size(options.size, 1.2, 2.2) * layerScale
 				local rock: BasePart
+				local pooled = false
 				if template then
 					local clone = template:Clone()
 					if clone:IsA("BasePart") then
 						rock = clone
 					else
 						clone:Destroy()
-						rock = makePart("AnojFXRock")
 					end
-				else
-					rock = makePart("AnojFXRock")
+				end
+				if not rock then
+					rock = Pool.take("Rock", function()
+						return makePart("AnojFXRock")
+					end)
+					pooled = true
 				end
 				rock.Anchored = true
 				rock.CanCollide = false
 				rock.CanQuery = false
 				rock.CanTouch = false
+				rock.Transparency = if pooled then 0 else rock.Transparency
 				rock.Size = Vector3.new(width, width * Util.range(0.8, 1.4), width * Util.range(0.8, 1.2))
 				applySurface(rock, result, options)
 
@@ -221,8 +227,12 @@ function Ground.rocks(context, options)
 					* CFrame.new(0, rock.Size.Y * 0.25, 0)
 				local hidden = goal * CFrame.new(0, -rock.Size.Y * 1.5, 0)
 				rock.CFrame = hidden
+				if pooled then
+					context:_pool("Rock", rock)
+				else
+					context.scope:add(rock)
+				end
 				rock.Parent = context._runner.folder
-				context.scope:add(rock)
 
 				local delay = if options.stagger then (index / count) * options.stagger else 0
 				context:tween(rock, rise, { CFrame = goal }, "Back", "Out", delay)
@@ -253,7 +263,10 @@ function Ground.debris(context, options)
 
 	for _ = 1, count do
 		local width = size(options.size, 0.4, 1)
-		local piece = makePart("AnojFXDebris")
+		local piece = Pool.take("Debris", function()
+			return makePart("AnojFXDebris")
+		end)
+		piece.Transparency = 0
 		piece.Size = Vector3.new(width, width * Util.range(0.6, 1.2), width * Util.range(0.7, 1.3))
 		if result then
 			applySurface(piece, result, options)
@@ -265,8 +278,8 @@ function Ground.debris(context, options)
 		piece.Anchored = false
 		piece.CanCollide = collide
 		piece.Massless = false
+		context:_pool("Debris", piece)
 		piece.Parent = context._runner.folder
-		context.scope:add(piece)
 		local speed = size(options.speed, 30, 55)
 		piece.AssemblyLinearVelocity = Util.inCone(direction, spread) * speed
 		piece.AssemblyAngularVelocity = Util.onSphere(Util.range(5, 15))
@@ -291,7 +304,7 @@ function Ground.bubble(context, at, options)
 			shell = clone
 		else
 			clone:Destroy()
-			error(string.format("[AnojFX] mesh bubble '%s' harus BasePart/MeshPart", tostring(options.mesh)), 3)
+			error(string.format("[AnojFX] bubble mesh '%s' must be a BasePart or MeshPart", tostring(options.mesh)), 3)
 		end
 	else
 		local ball = makePart("AnojFXBubble")
@@ -305,7 +318,7 @@ function Ground.bubble(context, at, options)
 	shell.CanTouch = false
 	shell.CastShadow = false
 	shell.Material = options.material or Enum.Material.ForceField
-	shell.Color = options.color or Color3.fromRGB(150, 210, 255)
+	shell.Color = context:_color(options, Color3.fromRGB(150, 210, 255))
 	shell.Transparency = options.transparency or 0
 	shell.Size = Vector3.one * from
 	shell.CFrame = cframe

@@ -1,13 +1,13 @@
 [package]
 name = "jrjr14/anojfx"
 description = "Framework VFX untuk Roblox: efek, kamera, layar, tanah, motion, dan replikasi dalam satu modul"
-version = "0.2.0"
+version = "0.3.0"
 license = "MIT"
 repository = "https://github.com/jrjr14/AnojFX"
 homepage = "https://github.com/jrjr14/AnojFX"
 authors = ["anoj1ng"]
 registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
-exclude = ["dist", "example", "*.rbxm", "*.rbxmx", "rokit.toml", ".gitignore"]
+exclude = ["dist", "example", "tests", "test.project.json", "*.rbxm", "*.rbxmx", "rokit.toml", ".gitignore"]
 
 [dependencies]

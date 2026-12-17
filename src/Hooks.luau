@@ -1,6 +1,7 @@
+--!strict
 local Hooks = {}
 
-Hooks.KEYS = { "color", "shake", "amount", "visible", "soundGroup" }
+Hooks.KEYS = { "color", "shake", "amount", "visible", "soundGroup", "camera" }
 
 local callbacks: { [string]: ((...any) -> any)? } = {}
 
@@ -58,6 +59,10 @@ function Hooks.shakeScale(player: Player?): number
 		return math.clamp(value, 0, 1)
 	end
 	return 1
+end
+
+function Hooks.reset()
+	table.clear(callbacks)
 end
 
 return Hooks

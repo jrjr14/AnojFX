@@ -92,7 +92,7 @@ local function adapter(instance: Instance)
 					return adapter(joint)
 				end
 			end
-			warn(string.format("[AnojFX] Motion: '%s' tidak anchored dan tidak punya Motor6D/Weld. Taruh efeknya di Attachment, atau anchor part-nya.", part:GetFullName()))
+			warn(string.format("[AnojFX] Motion: '%s' is not anchored and has no Motor6D or Weld. Put the effect on an Attachment, or anchor the part.", part:GetFullName()))
 			return nil
 		end
 		return {
@@ -590,7 +590,7 @@ function Motion.audio(instance: Instance, sound: Sound?, options: { [string]: an
 	local config = options or {}
 	local source = sound or findSound(instance)
 	if not source then
-		warn(string.format("[AnojFX] Motion.audio: tidak ada Sound untuk '%s'", instance:GetFullName()))
+		warn(string.format("[AnojFX] Motion.audio: no Sound found for '%s'", instance:GetFullName()))
 		return nil
 	end
 	local emitters = {}
@@ -661,7 +661,7 @@ local TAGS = {
 			local holder = instance:FindFirstChild("SpringTarget")
 			local target = holder and holder:IsA("ObjectValue") and holder.Value
 			if not target then
-				warn(string.format("[AnojFX] tag AnojSpring di '%s' butuh ObjectValue 'SpringTarget'", instance:GetFullName()))
+				warn(string.format("[AnojFX] tag AnojSpring on '%s' needs an ObjectValue named 'SpringTarget'", instance:GetFullName()))
 				return nil
 			end
 			return Motion.spring(instance, target, options)
@@ -703,7 +703,7 @@ function Motion.start()
 			local options = readOptions(instance, info.prefix)
 			local ok, handle = pcall(info.create, instance, options)
 			if not ok then
-				warn(string.format("[AnojFX] tag %s di '%s' error: %s", tag, instance:GetFullName(), tostring(handle)))
+				warn(string.format("[AnojFX] tag %s on '%s' error: %s", tag, instance:GetFullName(), tostring(handle)))
 				return
 			end
 			if not handle then

@@ -88,7 +88,7 @@ end
 Tween.lerp = lerp
 
 local active = {}
-local claims = setmetatable({}, { __mode = "k" })
+local claims: { [Instance]: { [string]: any } } = {}
 local connection: RBXScriptConnection? = nil
 
 local Handle = {}
@@ -106,6 +106,9 @@ local function finish(handle, state: Enum.PlaybackState)
 			if owned[property] == handle then
 				owned[property] = nil
 			end
+		end
+		if next(owned) == nil then
+			claims[handle.Instance] = nil
 		end
 	end
 	handle.Completed:Fire(state)

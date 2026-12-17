@@ -54,7 +54,7 @@ function Scope:remove(item)
 			table.remove(self._items, index)
 			local ok, problem = pcall(entry[2] or clean, item)
 			if not ok then
-				warn("[AnojFX] gagal membersihkan:", problem)
+				warn("[AnojFX] cleanup failed:", problem)
 			end
 			return true
 		end
@@ -93,7 +93,7 @@ function Scope:destroy()
 		local entry = items[index]
 		local ok, problem = pcall(entry[2] or clean, entry[1])
 		if not ok then
-			warn("[AnojFX] gagal membersihkan:", problem)
+			warn("[AnojFX] cleanup failed:", problem)
 		end
 	end
 end

@@ -14,11 +14,11 @@ local function point(value): Vector3
 	if cframe then
 		return cframe.Position
 	end
-	error("[AnojFX] titik kurva harus Vector3, CFrame, BasePart, Attachment, atau Model", 3)
+	error("[AnojFX] curve points must be Vector3, CFrame, BasePart, Attachment or Model", 3)
 end
 
 function Curve.new(points: { any })
-	assert(type(points) == "table" and #points >= 2, "[AnojFX] kurva butuh minimal 2 titik")
+	assert(type(points) == "table" and #points >= 2, "[AnojFX] a curve needs at least 2 points")
 	local self = setmetatable({}, Curve)
 	self.points = points
 	self.dynamic = false

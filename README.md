@@ -15,7 +15,7 @@ Tambahkan ke `wally.toml` project kamu:
 
 ```toml
 [dependencies]
-AnojFX = "jrjr14/anojfx@0.2.0"
+AnojFX = "jrjr14/anojfx@0.3.0"
 ```
 
 Lalu jalankan:
@@ -117,6 +117,21 @@ AnojFX.play("Slam", { at = Vector3.new(0, 5, 0) })
 
 Tidak perlu `Destroy`, `Debris`, atau mengembalikan kamera secara manual.
 
+### Type
+
+`AnojFX.effect` memberi type `Context` pada `fx`, jadi editor dengan luau-lsp langsung menyarankan semua method `fx:` beserta opsinya. Type juga bisa dipakai di kode sendiri:
+
+```lua
+local AnojFX = require(ReplicatedStorage.Packages.AnojFX)
+
+type Context = AnojFX.Context
+type Handle = AnojFX.Handle
+
+local handle: Handle? = AnojFX.play("Slam")
+```
+
+Type yang diekspor: `Context`, `Definition`, `Handle`, `StartOptions`, `Params`, `Target`, `MotionHandle`, `ShakeHandle`.
+
 ## Pengaturan efek (`AnojFX.effect({...})`)
 
 | Field | Default | Arti |
@@ -160,7 +175,7 @@ Aset dicari dengan urutan berikut: `assets` milik efek → folder `Assets` di da
 | `fx:spawn(nama, posisi?, opsi?)` | clone aset, taruh di posisi, lalu jalankan emitter-nya. Opsi: `follow` (true atau Part untuk di-weld), `scale`, `offset`, `ground`, `lifetime`, `amount` (pengali EmitCount), `play = false`, `parent` |
 | `fx:play(obj, pengali?)` | jalankan ulang partikel, beam, dan suara berdasarkan attribute |
 | `fx:burst(obj, jumlah?)` | `Emit` langsung |
-| `fx:start(obj)` / `fx:stop(obj)` | nyalakan atau matikan emitter (`stop` menunggu partikel habis) |
+| `fx:start(obj)` / `fx:stop(obj)` | nyalakan atau matikan emitter (`stop` menunggu partikel habis). `start` mengikuti kait `amount` lewat `Rate`. |
 | `fx:fadeOut(obj, waktu?)` | matikan emitter, pudarkan part/beam/light, lalu hapus |
 | `fx:remove(obj, setelah?)` | hapus sekarang atau setelah beberapa detik |
 | `fx:add(apaSaja)` | daftarkan apa saja (Instance, koneksi, fungsi, thread) supaya ikut dibersihkan |
@@ -168,8 +183,8 @@ Aset dicari dengan urutan berikut: `assets` milik efek → folder `Assets` di da
 | `fx:animation(id, props?)` | putar animasi di karakter, berhenti otomatis saat efek selesai |
 | `fx:timeScale(obj atau nil, nilai, waktu?)` | ubah kecepatan partikel untuk slow-motion (`0.2`) atau fast-forward (`2`). Isi `nil` untuk semua objek hasil `fx:spawn` di efek ini. Kalau `waktu` diisi, perubahannya di-tween. |
 | `fx:recolor(obj, Color3 atau ColorSequence)` | ganti warna semua partikel, beam, trail, light, decal, dan part yang terlihat. Cocok untuk varian warna. |
-| `fx:light(posisi?, opsi)` | kilatan PointLight. Opsi: `color`, `brightness` (5), `range` (16), `fadeIn`, `time`, `fadeOut`, `shadows` |
-| `fx:highlight(target?, opsi)` | Highlight di karakter atau model. Opsi: `color`, `outline`, `fill` (0.5), `onTop`, `fadeIn`, `time` (`math.huge` = sampai efek selesai), `fadeOut` |
+| `fx:light(posisi?, opsi)` | kilatan PointLight. Opsi: `color`, `accent`, `brightness` (5), `range` (16), `fadeIn`, `time`, `fadeOut`, `shadows`. Part-nya dipakai ulang lewat pool. |
+| `fx:highlight(target?, opsi)` | Highlight di karakter atau model. Opsi: `color`, `accent`, `outline`, `fill` (0.5), `onTop`, `fadeIn`, `time` (`math.huge` = sampai efek selesai), `fadeOut` |
 | `fx:texture(sumber)` | ubah nama texture, angka ID, atau Decal menjadi `rbxassetid://…` |
 
 ### Tanah dan batu
@@ -177,10 +192,10 @@ Semua fungsi di bawah ini otomatis menyesuaikan kemiringan tanah, mengabaikan ka
 
 | Fungsi | Hasil |
 |---|---|
-| `fx:crack(texture?, posisi?, opsi)` | retakan datar di tanah. `texture` bisa berupa nama dari `VFXStudio_Assets` (misalnya `"SpiderwebCrack"`), angka ID, atau `nil` untuk default. Opsi: `size` (16), `start` (0.6, ukuran awal sebelum membesar), `grow` (0.12), `time` (3), `fadeIn`, `fadeOut` (1), `color`, `rotate` (true), `transparency` |
-| `fx:shockwave(posisi?, opsi)` | cincin gelombang yang melebar di tanah. Opsi: `size` (30), `from` (2), `time` (0.5), `count` (jumlah cincin), `gap` (0.08), `texture`, `color`, `style` |
-| `fx:rocks(opsi)` | cincin batu yang mencuat dari tanah lalu tenggelam lagi. Material dan warnanya diambil dari permukaan di bawahnya (Part atau Terrain), dan air dilewati. Opsi: `at`, `count` (10), `radius` (8), `size` (angka atau `{min, max}`), `tilt` (35°), `layers` (1), `rise` (0.15), `time` (3), `sink` (0.6), `stagger`, `template` (misalnya `"Meshes/RockChunkA"`), `material`, `color` |
-| `fx:debris(opsi)` | pecahan batu yang terlempar dengan fisika, lalu mengecil dan hilang. Opsi: `at`, `count` (8), `size` (`{0.4, 1}`), `speed` (`{30, 55}`), `spread` (50°), `direction`, `time` (3), `fade` (0.5), `collide` (true), `material`, `color` |
+| `fx:crack(texture?, posisi?, opsi)` | retakan datar di tanah. `texture` bisa berupa nama dari `VFXStudio_Assets` (misalnya `"SpiderwebCrack"`), angka ID, atau `nil` untuk default. Opsi: `size` (16), `start` (0.6, ukuran awal sebelum membesar), `grow` (0.12), `time` (3), `fadeIn`, `fadeOut` (1), `color`, `accent`, `rotate` (true), `transparency` |
+| `fx:shockwave(posisi?, opsi)` | cincin gelombang yang melebar di tanah. Opsi: `size` (30), `from` (2), `time` (0.5), `count` (jumlah cincin), `gap` (0.08), `texture`, `color`, `accent`, `style` |
+| `fx:rocks(opsi)` | cincin batu yang mencuat dari tanah lalu tenggelam lagi. Material dan warnanya diambil dari permukaan di bawahnya (Part atau Terrain), dan air dilewati. Opsi: `at`, `count` (10), `radius` (8), `size` (angka atau `{min, max}`), `tilt` (35°), `layers` (1), `rise` (0.15), `time` (3), `sink` (0.6), `stagger`, `template` (misalnya `"Meshes/RockChunkA"`), `material`, `color`. Batu tanpa `template` dipakai ulang lewat pool. |
+| `fx:debris(opsi)` | pecahan batu yang terlempar dengan fisika, lalu mengecil dan hilang. Opsi: `at`, `count` (8), `size` (`{0.4, 1}`), `speed` (`{30, 55}`), `spread` (50°), `direction`, `time` (3), `fade` (0.5), `collide` (true), `material`, `color`. Pecahannya dipakai ulang lewat pool. |
 
 Contoh (Slam lengkap):
 
@@ -220,7 +235,7 @@ Target bisa berupa Part anchored, Model, Attachment, Bone, Motor6D/Weld, Animati
 | `fx:rainbow(obj, opsi)` | warna pelangi untuk part, light, partikel, beam, trail, decal, highlight, dan UI. `time` (4 detik/siklus), `mode` (`"shift"` menggeser hue warna asli, `"solid"` mengganti dengan warna pelangi penuh), `saturation`, `value`, `ignore` (daftar ClassName), `ignoreTag` |
 | `fx:audio(obj, sound?, opsi)` | partikel dan light bereaksi terhadap musik. `mode` (`"size"`, `"timescale"`, `"both"`), `strength` (1), `divisor` (400), `min` (0.1), `max` (3), `smooth` (12), `autoplay` |
 | `fx:curve(obj, {titik...}, waktu, opsi)` | gerak di kurva Bezier dengan **kecepatan konstan**. Titik bisa Vector3, CFrame, Part, atau Attachment; titik berupa Part ikut bergerak kalau part-nya bergerak. Opsi: `face` (true, menghadap arah gerak), `style`/`direction` (easing), `up`, `offset`, `done` (fungsi) |
-| `fx:bubble(posisi?, opsi)` | bola kaca atau energi yang membesar lalu memudar. `size` (20), `from` (1), `time` (0.6), `color`, `material` (ForceField), `mesh` (misalnya `"Meshes/HighResSphere"`), `style` |
+| `fx:bubble(posisi?, opsi)` | bola kaca atau energi yang membesar lalu memudar. `size` (20), `from` (1), `time` (0.6), `color`, `accent`, `material` (ForceField), `mesh` (misalnya `"Meshes/HighResSphere"`), `style` |
 
 Semua fungsi Motion mengembalikan handle dengan `:stop()` dan `:set(opsi, nilai)`. Handle ini berhenti otomatis saat efek selesai.
 
@@ -249,6 +264,8 @@ Objek yang jauh dari kamera (`AnojFX.Motion.range`, default 400 stud) tidak di-u
 | `fx:fov(nilai, waktu?)` | ubah FieldOfView |
 | `fx:releaseCamera(waktu?)` | kembalikan kamera sekarang. Kalau tidak dipanggil, kamera kembali otomatis di akhir efek. |
 
+Selama kamera dikunci (`AnojFX.lockCamera`), `fx:camera`, `fx:lookAt`, `fx:follow`, dan `fx:fov` tidak melakukan apa-apa. Shake tetap jalan. Shake bisa dimatikan per efek dengan `shake = false`.
+
 ### Layar (hanya pemilik, kecuali `screen = "all"`)
 `fx:flash(opsi)`, `fx:tint(color, opsi)`, `fx:blur(size, opsi)`, `fx:impact(targets?, opsi)` (impact frame hitam-putih), `fx:bars(opsi)` (letterbox sinematik, panggil `:hide()`), `fx:vignette(color, opsi)`.
 Opsi yang umum dipakai: `fadeIn`, `time`, `fadeOut`.
@@ -258,7 +275,8 @@ Opsi yang umum dipakai: `fadeIn`, `time`, `fadeOut`.
 | Fungsi | Hasil |
 |---|---|
 | `AnojFX.start({ effects, assets, ...kait })` | wajib dipanggil sekali di server **dan** di client. Kait dijelaskan di bagian [Kait untuk game](#kait-untuk-game) |
-| `AnojFX.hooks({ ...kait })` | pasang, ganti, atau lepas kait setelah `start` |
+| `AnojFX.hooks({ ...kait })` | pasang, ganti, atau lepas kait setelah `start`. Juga menerima `maxDelay`, `maxActive`, dan `poolSize`. |
+| `AnojFX.lockCamera(alasan)` | kunci kamera untuk cutscene atau UI milik game. Efek yang sedang memegang kamera langsung melepasnya. Mengembalikan fungsi untuk membuka kunci; kunci baru lepas setelah semua alasan dibuka. |
 | `AnojFX.play(nama, params?)` | **client**: putar efek dan replikasi kalau `replicate`, lalu kembalikan `Handle`. **server**: kirim ke semua client (`params.player` = pemilik, `params.targets` = daftar pemain tertentu) |
 | `AnojFX.preview(nama, params?)` | putar efek lokal tanpa cooldown dan tanpa replikasi (untuk testing) |
 | `AnojFX.stop(nama?, player?)` | hentikan efek yang sedang jalan |
@@ -272,6 +290,9 @@ Opsi yang umum dipakai: `fadeIn`, `time`, `fadeOut`.
 | `AnojFX.Motion.bob/spin/jitter/path/spring/rainbow/audio(...)` | Motion di luar efek, misalnya untuk dekorasi map. Simpan handle-nya, lalu panggil `:stop()` saat tidak dipakai. |
 | `AnojFX.Curve.new({titik...})` | kurva: `:position(alpha)`, `:cframe(alpha)`, `.length` |
 | `AnojFX.start({ motion = false })` | matikan sistem tag Motion kalau tidak dipakai |
+| `AnojFX.start({ maxActive = 64 })` | jumlah efek maksimum yang jalan bersamaan di satu client. Kalau penuh, efek pemain lain dilewati, dan efek milik sendiri menghentikan efek pemain lain yang paling lama. `0` berarti tanpa batas. |
+| `AnojFX.start({ poolSize = 64 })` | jumlah part cadangan per jenis (`Light`, `Rock`, `Debris`) yang disimpan untuk dipakai ulang. `0` mematikan pool. `AnojFX.Pool.clear()` mengosongkannya. |
+| `AnojFX.version` | versi paket |
 
 **Handle** (hasil `AnojFX.play`): `handle:stop()`, `handle:wait()`, `handle:isPlaying()`, `handle.Finished:Connect(fn)`.
 
@@ -303,22 +324,26 @@ AnojFX.start({
 	amount = function()
 		return if settings.fewerParticles then 0.5 else 1
 	end,
-	visible = function(player, params, name)
-		return not menuCovers()
+	visible = function(player, params, name, owner)
+		return owner or not menuCovers()
 	end,
 	soundGroup = function(sound, name)
 		return SoundService.SFX
+	end,
+	camera = function(player, params, name, owner)
+		return not inCutscene()
 	end,
 })
 ```
 
 | Kait | Kembalian | Arti |
 |---|---|---|
-| `color(player, params, name)` | `Color3` / `ColorSequence` / `nil` | warna aksen pemilik efek. Objek hasil `fx:spawn` yang punya attribute `Accent = true` (beserta isinya) otomatis diwarnai. Juga dipakai `fx:light(posisi, { accent = true })` dan `fx:accent()`. |
+| `color(player, params, name)` | `Color3` / `ColorSequence` / `nil` | warna aksen pemilik efek. Objek dengan attribute `Accent = true` (beserta isinya) otomatis diwarnai saat lewat `fx:spawn`, `fx:play`, atau `fx:start`. Opsi `accent = true` memakai warna ini di `fx:light`, `fx:highlight`, `fx:crack`, `fx:shockwave`, dan `fx:bubble`. `color` yang diisi langsung tetap menang. Juga bisa dibaca lewat `fx:accent()`. |
 | `shake()` | `boolean` atau angka 0–1 | `false` mematikan shake, angka menjadi skala kekuatan. Attribute `AnojFXNoShake` (`AnojFX.setShake`) tetap berlaku. |
-| `amount()` | angka ≥ 0 | pengali global `EmitCount` untuk semua efek, dikalikan dengan `amount` per pemanggilan. `0` berarti tidak ada partikel `Emit`. |
-| `visible(player, params, name)` | `boolean` | `false` berarti efek tidak diputar di layar ini, termasuk efek milik sendiri |
+| `amount()` | angka ≥ 0 | pengali global partikel. `EmitCount` dikalikan dengan nilai ini dan dengan `amount` per pemanggilan. `Rate` emitter kontinu dan emitter `EmitDuration` juga dikalikan; `Rate` aslinya disimpan di attribute `AnojFXBaseRate`. `0` berarti tidak ada partikel sama sekali. |
+| `visible(player, params, name, owner)` | `boolean` | `false` berarti efek tidak diputar di layar ini. `owner` bernilai `true` untuk efek milik pemain lokal, jadi game bisa memilih tetap memutar efek sendiri. |
 | `soundGroup(sound, name)` | `SoundGroup` / `nil` | SoundGroup untuk `fx:sound` dan suara di dalam template yang belum punya SoundGroup |
+| `camera(player, params, name, owner)` | `boolean` | `false` berarti efek ini tidak boleh menggerakkan kamera. Untuk mengunci semua efek sekaligus, pakai `AnojFX.lockCamera`. |
 
 Untuk guncangan di luar efek, panggil `AnojFX.Camera.shake(preset atau power, ...)`. Dengan begitu game cukup memakai satu sistem shake, dan kait `shake` berlaku juga di sana.
 
@@ -331,3 +356,23 @@ Untuk guncangan di luar efek, panggil `AnojFX.Camera.shake(preset atau power, ..
 - Untuk damage atau hitbox, gunakan `server = function(player, params) ... end` atau logika server milikmu sendiri. Jangan percaya angka yang dikirim client.
 - Pemain bisa mematikan VFX pemain lain lewat `AnojFX.setEnabled(false)` dan mematikan shake lewat `AnojFX.setShake(false)`.
 
+
+## Batas dan performa
+
+- `maxActive` (default 64) membatasi jumlah efek yang jalan bersamaan di satu client. Efek milik pemain lokal selalu diputar.
+- `limit` per efek menghentikan salinan paling lama dari efek yang sama milik pemain yang sama.
+- `range` (default 600) melewati efek pemain lain yang terlalu jauh dari kamera.
+- Part dari `fx:light`, `fx:rocks` (tanpa `template`), dan `fx:debris` disimpan di pool dan dipakai ulang, sehingga tawuran ramai tidak terus membuat dan menghapus part.
+
+## Tes
+
+Tes unit ada di folder `tests` dan tidak ikut paket Wally. Cara menjalankannya:
+
+1. `rojo serve test.project.json`, lalu sambungkan plugin Rojo di place kosong.
+2. Tekan Play, lalu jalankan di command bar server:
+
+```lua
+require(game.ServerStorage.AnojFXTests.RunTests)(game.ReplicatedStorage.AnojFX)
+```
+
+Hasilnya muncul di Output: `[AnojFX tests] N run, N passed, 0 failed`.

@@ -10,6 +10,7 @@ local Tween = require(script.Parent.Tween)
 local Curve = require(script.Parent.Curve)
 local Motion = require(script.Parent.Motion)
 local Hooks = require(script.Parent.Hooks)
+local Pool = require(script.Parent.Pool)
 
 export type Target = CFrame | Vector3 | Instance
 
@@ -32,6 +33,8 @@ function Context.new(runner, definition, player: Player?, params: { [string]: an
 	self._spawned = {}
 	self._handle = nil
 	self._accent = nil
+	self._hooked = {}
+	self._tweens = {}
 	self.latency = 0
 
 	local character = params.character
@@ -219,7 +222,47 @@ function Context:_soundGroup(sound: Sound)
 	end
 end
 
+function Context:_color(options: { [string]: any }, fallback: Color3): Color3
+	if typeof(options.color) == "Color3" then
+		return options.color
+	end
+	if options.accent == true then
+		local accent = self:accent()
+		if typeof(accent) == "ColorSequence" then
+			return accent.Keypoints[1].Value
+		elseif typeof(accent) == "Color3" then
+			return accent
+		end
+	end
+	return fallback
+end
+
+function Context:_pool(kind: string, part: Instance): Instance
+	local tweens = {}
+	local tracked = Util.each(part)
+	for _, instance in tracked do
+		self._tweens[instance] = tweens
+	end
+	self.scope:add(part, function(item)
+		local list = self._tweens[item]
+		for _, instance in tracked do
+			self._tweens[instance] = nil
+		end
+		if list then
+			for _, tween in list do
+				pcall(tween.Cancel, tween)
+			end
+		end
+		Pool.give(kind, item)
+	end)
+	return part
+end
+
 function Context:_applyHooks(root: Instance)
+	if self._hooked[root] then
+		return
+	end
+	self._hooked[root] = true
 	local accent = self:accent()
 	if accent then
 		for _, instance in Util.each(root) do
@@ -236,6 +279,7 @@ function Context:_applyHooks(root: Instance)
 end
 
 function Context:play(target: Instance, amount: number?): number
+	self:_applyHooks(target)
 	local length = Emit.play(target, self.scope, amount)
 	self:linger(length)
 	return length
@@ -252,6 +296,7 @@ function Context:stop(target: Instance)
 end
 
 function Context:start(target: Instance)
+	self:_applyHooks(target)
 	Emit.start(target)
 end
 
@@ -345,26 +390,27 @@ end
 
 function Context:light(at: Target?, options: { [string]: any }?): BasePart
 	options = options or {}
-	local part = Instance.new("Part")
-	part.Name = "AnojFXLight"
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.Transparency = 1
-	part.Size = Vector3.one * 0.2
+	local part = Pool.take("Light", function()
+		local created = Instance.new("Part")
+		created.Name = "AnojFXLight"
+		created.Anchored = true
+		created.CanCollide = false
+		created.CanQuery = false
+		created.CanTouch = false
+		created.CastShadow = false
+		created.Transparency = 1
+		created.Size = Vector3.one * 0.2
+		Instance.new("PointLight").Parent = created
+		return created
+	end)
 	part.CFrame = Util.toCFrame(at) or self:origin()
-	local light = Instance.new("PointLight")
-	local accent = if options.accent == true then self:accent() else nil
-	light.Color = options.color
-		or (if typeof(accent) == "ColorSequence" then accent.Keypoints[1].Value else accent)
-		or Color3.new(1, 1, 1)
+	local light = part:FindFirstChildOfClass("PointLight") :: PointLight
+	light.Color = self:_color(options, Color3.new(1, 1, 1))
 	light.Range = options.range or 16
 	light.Brightness = 0
 	light.Shadows = options.shadows == true
-	light.Parent = part
+	self:_pool("Light", part)
 	part.Parent = self._runner.folder
-	self.scope:add(part)
 	local fadeIn = options.fadeIn or 0.05
 	local hold = options.time or 0.15
 	local fadeOut = options.fadeOut or 0.4
@@ -385,8 +431,9 @@ function Context:highlight(target: Instance?, options: { [string]: any }?): High
 	end
 	local highlight = Instance.new("Highlight")
 	highlight.Name = "AnojFXHighlight"
-	highlight.FillColor = options.color or Color3.new(1, 1, 1)
-	highlight.OutlineColor = options.outline or options.color or Color3.new(1, 1, 1)
+	local color = self:_color(options, Color3.new(1, 1, 1))
+	highlight.FillColor = color
+	highlight.OutlineColor = options.outline or color
 	highlight.FillTransparency = 1
 	highlight.OutlineTransparency = 1
 	highlight.DepthMode = if options.onTop then Enum.HighlightDepthMode.AlwaysOnTop else Enum.HighlightDepthMode.Occluded
@@ -485,6 +532,10 @@ end
 function Context:tween(instance: Instance, time: number, goals: { [string]: any }, style: any?, direction: any?, delay: number?): any
 	local tween = Tween.create(instance, time, goals, style, direction, delay)
 	self.scope:add(tween)
+	local pooled = self._tweens[instance]
+	if pooled then
+		table.insert(pooled, tween)
+	end
 	tween:Play()
 	self:linger(time + (delay or 0))
 	return tween
@@ -530,7 +581,7 @@ function Context:loop(duration: number?, callback: (alpha: number, elapsed: numb
 		local alpha = if duration and duration > 0 then math.min(elapsed / duration, 1) else 0
 		local ok, result = pcall(callback, alpha, elapsed, dt)
 		if not ok then
-			warn(string.format("[AnojFX] loop di efek '%s' error: %s", self.name, tostring(result)))
+			warn(string.format("[AnojFX] loop in effect '%s' error: %s", self.name, tostring(result)))
 		end
 		if finished or result == false or not ok then
 			self.scope:remove(connection)
@@ -616,10 +667,16 @@ function Context:canUseCamera(): boolean
 	if mode == false or mode == "none" then
 		return false
 	end
-	if mode == "all" then
-		return true
+	if Camera.locked() then
+		return false
 	end
-	return self.owner
+	if mode ~= "all" and not self.owner then
+		return false
+	end
+	if Hooks.has("camera") and Hooks.call("camera", self.player, self.params, self.name, self.owner) == false then
+		return false
+	end
+	return true
 end
 
 function Context:canUseScreen(): boolean
@@ -633,8 +690,19 @@ function Context:canUseScreen(): boolean
 	return self.owner
 end
 
+function Context:canShake(): boolean
+	local definition = self.definition
+	if definition.shake == "all" then
+		return true
+	end
+	if definition.shake == false or definition.camera == false or definition.camera == "none" then
+		return false
+	end
+	return self.owner or definition.camera == "all"
+end
+
 function Context:shake(power: number | string, duration: number?, roughness: number?)
-	if not self:canUseCamera() and not (self.definition.shake == "all") then
+	if not self:canShake() then
 		return nil
 	end
 	local handle = Camera.shake(power, duration, roughness)
@@ -642,7 +710,7 @@ function Context:shake(power: number | string, duration: number?, roughness: num
 end
 
 function Context:rumble(power: number | string, roughness: number?)
-	if not self:canUseCamera() and not (self.definition.shake == "all") then
+	if not self:canShake() then
 		return nil
 	end
 	local handle = Camera.rumble(power, roughness)
@@ -761,7 +829,7 @@ end
 function Context:_guard(callback, ...)
 	local ok, problem = xpcall(callback, debug.traceback, ...)
 	if not ok and self:isAlive() then
-		warn(string.format("[AnojFX] efek '%s' error: %s", self.name, tostring(problem)))
+		warn(string.format("[AnojFX] effect '%s' error: %s", self.name, tostring(problem)))
 	end
 end
 

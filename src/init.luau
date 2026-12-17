@@ -5,8 +5,22 @@ local ContentProvider = game:GetService("ContentProvider")
 local Runner = require(script.Runner)
 local Net = require(script.Net)
 local Hooks = require(script.Hooks)
+local Pool = require(script.Pool)
+local Types = require(script.Types)
+
+export type Target = Types.Target
+export type Params = Types.Params
+export type Context = Types.Context
+export type Definition = Types.Definition
+export type Handle = Types.Handle
+export type StartOptions = Types.StartOptions
+export type MotionHandle = Types.MotionHandle
+export type ShakeHandle = Types.ShakeHandle
 
 local AnojFX = {}
+
+AnojFX.version = "0.3.0"
+AnojFX.Pool = Pool
 
 AnojFX.Scope = require(script.Scope)
 AnojFX.Signal = require(script.Signal)
@@ -28,7 +42,7 @@ local started = false
 local function loadModule(module: ModuleScript)
 	local ok, result = pcall(require, module)
 	if not ok then
-		warn(string.format("[AnojFX] gagal memuat efek '%s': %s", module:GetFullName(), tostring(result)))
+		warn(string.format("[AnojFX] failed to load effect '%s': %s", module:GetFullName(), tostring(result)))
 		return
 	end
 	if type(result) == "table" and type(result.play) == "function" then
@@ -46,17 +60,17 @@ local function scan(container: Instance)
 	end
 end
 
-function AnojFX.effect(definition)
+function AnojFX.effect(definition: Definition): Definition
 	return Runner.define(definition)
 end
 
-function AnojFX.addEffect(definition)
+function AnojFX.addEffect(definition: Definition)
 	Runner.register(definition)
 	return AnojFX
 end
 
 function AnojFX.addEffects(container: Instance)
-	assert(typeof(container) == "Instance", "[AnojFX] addEffects butuh Folder berisi ModuleScript")
+	assert(typeof(container) == "Instance", "[AnojFX] addEffects needs a Folder of ModuleScripts")
 	if container:IsA("ModuleScript") then
 		loadModule(container)
 	else
@@ -66,36 +80,38 @@ function AnojFX.addEffects(container: Instance)
 end
 
 function AnojFX.addAssets(container: Instance)
-	assert(typeof(container) == "Instance", "[AnojFX] addAssets butuh Folder aset")
+	assert(typeof(container) == "Instance", "[AnojFX] addAssets needs an asset Folder")
 	if not table.find(Runner.assetRoots, container) then
 		table.insert(Runner.assetRoots, container)
 	end
 	return AnojFX
 end
 
-export type StartOptions = {
-	effects: Instance?,
-	assets: Instance?,
-	motion: boolean?,
-	maxDelay: number?,
-	color: ((player: Player?, params: { [string]: any }, name: string) -> (Color3 | ColorSequence)?)?,
-	shake: (() -> (boolean | number)?)?,
-	amount: (() -> number?)?,
-	visible: ((player: Player?, params: { [string]: any }, name: string) -> boolean?)?,
-	soundGroup: ((sound: Sound, name: string) -> SoundGroup?)?,
-}
+local function configure(options: StartOptions)
+	Hooks.set(options)
+	if type(options.maxDelay) == "number" then
+		Runner.maxDelay = options.maxDelay
+	end
+	if type(options.maxActive) == "number" then
+		Runner.maxActive = options.maxActive
+	end
+	if type(options.poolSize) == "number" then
+		Pool.limit = options.poolSize
+	end
+end
 
 function AnojFX.hooks(options: StartOptions)
-	Hooks.set(options)
+	configure(options)
 	return AnojFX
+end
+
+function AnojFX.lockCamera(reason: string): () -> ()
+	return AnojFX.Camera.lock(reason)
 end
 
 function AnojFX.start(options: StartOptions?)
 	if options then
-		Hooks.set(options)
-		if type(options.maxDelay) == "number" then
-			Runner.maxDelay = options.maxDelay
-		end
+		configure(options)
 		if options.assets then
 			AnojFX.addAssets(options.assets)
 		end
@@ -118,10 +134,10 @@ function AnojFX.start(options: StartOptions?)
 	return AnojFX
 end
 
-function AnojFX.play(name: string, params: { [string]: any }?)
+function AnojFX.play(name: string, params: Params?): Handle?
 	local definition = Runner.registry[name]
 	if not definition then
-		warn(string.format("[AnojFX] efek '%s' belum didaftarkan", tostring(name)))
+		warn(string.format("[AnojFX] effect '%s' is not registered", tostring(name)))
 		return nil
 	end
 	local input = params or {}
@@ -147,10 +163,10 @@ function AnojFX.play(name: string, params: { [string]: any }?)
 	return handle
 end
 
-function AnojFX.preview(name: string, params: { [string]: any }?)
+function AnojFX.preview(name: string, params: Params?): Handle?
 	local definition = Runner.registry[name]
 	if not definition then
-		warn(string.format("[AnojFX] efek '%s' belum didaftarkan", tostring(name)))
+		warn(string.format("[AnojFX] effect '%s' is not registered", tostring(name)))
 		return nil
 	end
 	return Runner.run(definition, Players.LocalPlayer, params or {}, true)
@@ -160,7 +176,7 @@ function AnojFX.stop(name: string?, player: Player?)
 	Runner.stopAll(name, player)
 end
 
-function AnojFX.get(name: string)
+function AnojFX.get(name: string): Definition?
 	return Runner.registry[name]
 end
 
@@ -173,7 +189,7 @@ function AnojFX.list(): { string }
 	return names
 end
 
-function AnojFX.playing(name: string?): { any }
+function AnojFX.playing(name: string?): { Handle }
 	local list = {}
 	for handle in Runner.active do
 		if name == nil or handle.name == name then

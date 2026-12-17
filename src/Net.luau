@@ -132,7 +132,7 @@ function Net.server(runner, root: Instance)
 		if type(definition.validate) == "function" then
 			local ok, allowed = pcall(definition.validate, player, clean)
 			if not ok then
-				warn(string.format("[AnojFX] validate di efek '%s' error: %s", name, tostring(allowed)))
+				warn(string.format("[AnojFX] validate in effect '%s' error: %s", name, tostring(allowed)))
 				return
 			end
 			if allowed == false then
@@ -143,7 +143,7 @@ function Net.server(runner, root: Instance)
 			task.spawn(function()
 				local ok, problem = xpcall(definition.server, debug.traceback, player, clean)
 				if not ok then
-					warn(string.format("[AnojFX] server di efek '%s' error: %s", name, tostring(problem)))
+					warn(string.format("[AnojFX] server in effect '%s' error: %s", name, tostring(problem)))
 				end
 			end)
 		end
@@ -159,7 +159,7 @@ function Net.client(runner, root: Instance)
 	task.spawn(function()
 		local found = root:WaitForChild(REMOTE_NAME, 30)
 		if not found or not found:IsA("RemoteEvent") then
-			warn("[AnojFX] RemoteEvent AnojFXNet tidak ditemukan. Pastikan AnojFX.start() juga dipanggil di server.")
+			warn("[AnojFX] RemoteEvent AnojFXNet not found. Make sure AnojFX.start() is also called on the server.")
 			return
 		end
 		remote = found
@@ -190,7 +190,7 @@ end
 
 function Net.broadcast(name: string, player: Player?, params, targets: { Player }?)
 	if not remote then
-		warn("[AnojFX] panggil AnojFX.start() di server sebelum AnojFX.play()")
+		warn("[AnojFX] call AnojFX.start() on the server before AnojFX.play()")
 		return
 	end
 	local clean = sanitize(params, 0) or {}
