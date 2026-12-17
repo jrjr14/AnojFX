@@ -1,0 +1,188 @@
+local Players = game:GetService("Players")
+
+local Net = {}
+
+local REMOTE_NAME = "AnojFXNet"
+local MAX_DEPTH = 3
+local MAX_KEYS = 32
+local MAX_STRING = 200
+local BUCKET_SIZE = 20
+local BUCKET_REFILL = 10
+
+local ALLOWED = {
+	boolean = true,
+	Vector2 = true,
+	Color3 = true,
+	EnumItem = true,
+	Instance = true,
+	UDim2 = true,
+	BrickColor = true,
+	NumberRange = true,
+	NumberSequence = true,
+	ColorSequence = true,
+}
+
+local remote: RemoteEvent? = nil
+local queue = {}
+local buckets = {}
+
+local function finite(value: number): boolean
+	return value == value and math.abs(value) ~= math.huge
+end
+
+local function sanitize(value: any, depth: number): any
+	local kind = typeof(value)
+	if kind == "number" then
+		return if finite(value) then value else nil
+	elseif kind == "string" then
+		return string.sub(value, 1, MAX_STRING)
+	elseif kind == "Vector3" then
+		return if finite(value.X) and finite(value.Y) and finite(value.Z) then value else nil
+	elseif kind == "CFrame" then
+		local position = value.Position
+		return if finite(position.X) and finite(position.Y) and finite(position.Z) then value else nil
+	elseif kind == "table" then
+		if depth >= MAX_DEPTH then
+			return nil
+		end
+		local result = {}
+		local count = 0
+		for key, item in value do
+			count += 1
+			if count > MAX_KEYS then
+				break
+			end
+			local keyKind = type(key)
+			if keyKind == "string" or (keyKind == "number" and finite(key)) then
+				result[key] = sanitize(item, depth + 1)
+			end
+		end
+		return result
+	elseif ALLOWED[kind] then
+		return value
+	end
+	return nil
+end
+
+local function allow(player: Player): boolean
+	local now = os.clock()
+	local bucket = buckets[player]
+	if not bucket then
+		bucket = { tokens = BUCKET_SIZE, last = now }
+		buckets[player] = bucket
+	end
+	bucket.tokens = math.min(BUCKET_SIZE, bucket.tokens + (now - bucket.last) * BUCKET_REFILL)
+	bucket.last = now
+	if bucket.tokens < 1 then
+		return false
+	end
+	bucket.tokens -= 1
+	return true
+end
+
+function Net.server(runner, root: Instance)
+	local existing = root:FindFirstChild(REMOTE_NAME)
+	if existing and existing:IsA("RemoteEvent") then
+		remote = existing
+	else
+		local created = Instance.new("RemoteEvent")
+		created.Name = REMOTE_NAME
+		created.Parent = root
+		remote = created
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		buckets[player] = nil
+	end)
+
+	local event = remote :: RemoteEvent
+	event.OnServerEvent:Connect(function(player, name, params)
+		if type(name) ~= "string" or not allow(player) then
+			return
+		end
+		local definition = runner.registry[name]
+		if not definition or definition.replicate ~= true then
+			return
+		end
+		if not runner.ready(definition, player, 0.05) then
+			return
+		end
+		local clean = sanitize(params, 0)
+		if type(clean) ~= "table" then
+			clean = {}
+		end
+		if type(definition.validate) == "function" then
+			local ok, allowed = pcall(definition.validate, player, clean)
+			if not ok then
+				warn(string.format("[AnojFX] validate di efek '%s' error: %s", name, tostring(allowed)))
+				return
+			end
+			if allowed == false then
+				return
+			end
+		end
+		if type(definition.server) == "function" then
+			task.spawn(function()
+				local ok, problem = xpcall(definition.server, debug.traceback, player, clean)
+				if not ok then
+					warn(string.format("[AnojFX] server di efek '%s' error: %s", name, tostring(problem)))
+				end
+			end)
+		end
+		for _, other in Players:GetPlayers() do
+			if other ~= player then
+				event:FireClient(other, name, player, clean)
+			end
+		end
+	end)
+end
+
+function Net.client(runner, root: Instance)
+	task.spawn(function()
+		local found = root:WaitForChild(REMOTE_NAME, 30)
+		if not found or not found:IsA("RemoteEvent") then
+			warn("[AnojFX] RemoteEvent AnojFXNet tidak ditemukan. Pastikan AnojFX.start() juga dipanggil di server.")
+			return
+		end
+		remote = found
+		found.OnClientEvent:Connect(function(name, player, params)
+			local definition = runner.registry[name]
+			if not definition then
+				return
+			end
+			runner.run(definition, player, if type(params) == "table" then params else {}, player == Players.LocalPlayer)
+		end)
+		local pending = queue
+		queue = {}
+		for _, item in pending do
+			found:FireServer(item[1], item[2])
+		end
+	end)
+end
+
+function Net.request(name: string, params)
+	if remote then
+		remote:FireServer(name, params)
+	else
+		table.insert(queue, { name, params })
+	end
+end
+
+function Net.broadcast(name: string, player: Player?, params, targets: { Player }?)
+	if not remote then
+		warn("[AnojFX] panggil AnojFX.start() di server sebelum AnojFX.play()")
+		return
+	end
+	local clean = sanitize(params, 0) or {}
+	if targets then
+		for _, target in targets do
+			remote:FireClient(target, name, player, clean)
+		end
+	else
+		remote:FireAllClients(name, player, clean)
+	end
+end
+
+Net.sanitize = sanitize
+
+return Net

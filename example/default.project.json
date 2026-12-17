@@ -1,0 +1,19 @@
+{
+  "name": "AnojFXExample",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Packages": { "$path": "Packages" },
+      "AnojFXEffects": { "$path": "src/shared/AnojFXEffects" },
+      "AnojFXAssets": { "$path": "src/shared/AnojFXAssets" }
+    },
+    "ServerScriptService": {
+      "AnojFXServer": { "$path": "src/server/AnojFXServer.server.luau" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "AnojFXClient": { "$path": "src/client/AnojFXClient.client.luau" }
+      }
+    }
+  }
+}

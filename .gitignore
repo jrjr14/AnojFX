@@ -1,0 +1,9 @@
+Packages/
+ServerPackages/
+DevPackages/
+wally.lock
+sourcemap.json
+*.rbxl
+*.rbxlx
+*.lock
+dist/

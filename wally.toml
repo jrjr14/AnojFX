@@ -1,0 +1,11 @@
+[package]
+name = "jrjr14/anojfx"
+description = "Framework VFX untuk Roblox: efek, kamera, layar, tanah, motion, dan replikasi dalam satu modul"
+version = "0.1.0"
+license = "MIT"
+authors = ["anoj1ng"]
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+exclude = ["dist", "example", "*.rbxm", "*.rbxmx", "rokit.toml", ".gitignore"]
+
+[dependencies]

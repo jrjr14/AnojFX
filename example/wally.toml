@@ -1,0 +1,9 @@
+[package]
+name = "jrjr14/anojfx-example"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+private = true
+
+[dependencies]
+AnojFX = "jrjr14/anojfx@0.1.0"
