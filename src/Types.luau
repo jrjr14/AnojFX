@@ -149,6 +149,20 @@ export type BubbleOptions = {
 	transparency: number?,
 }
 
+export type AttachOptions = {
+	offset: (Vector3 | CFrame)?,
+	direction: Vector3?,
+	adornee: Instance?,
+	scale: number?,
+	amount: number?,
+	lifetime: number?,
+	play: boolean?,
+}
+
+export type HitstopOptions = {
+	speed: number?,
+}
+
 export type ScreenOptions = {
 	fadeIn: number?,
 	time: number?,
@@ -165,6 +179,8 @@ export type Context = {
 	params: Params,
 	owner: boolean,
 	latency: number,
+	detail: number,
+	persist: boolean,
 	started: number,
 
 	isAlive: (self: Context) -> boolean,
@@ -186,7 +202,10 @@ export type Context = {
 	stop: (self: Context, target: Instance) -> (),
 	fadeOut: (self: Context, target: Instance, time: number?) -> (),
 	remove: (self: Context, target: Instance, after: number?) -> (),
-	sound: (self: Context, sound: string | number | Sound, parent: Instance?, properties: Options?) -> Sound,
+	sound: (self: Context, sound: string | number | Sound, parent: Instance?, properties: Options?) -> any,
+	attach: (self: Context, asset: string | Instance, part: BasePart?, options: AttachOptions?) -> { Instance },
+	mark: (self: Context, texture: any?, at: Target?, direction: Vector3?, options: CrackOptions?) -> BasePart?,
+	hitstop: (self: Context, duration: number, targets: { Instance }?, options: HitstopOptions?) -> () -> (),
 	animation: (self: Context, animation: Animation | string | number, properties: Options?) -> AnimationTrack?,
 	timeScale: (self: Context, target: Instance?, value: number, time: number?, style: Style?, direction: Direction?) -> (),
 	recolor: (self: Context, target: Instance, color: Color) -> (),
@@ -251,6 +270,7 @@ export type Definition = {
 	shake: ("all" | false)?,
 	assets: (Instance | string)?,
 	allowCharacter: boolean?,
+	detail: boolean?,
 	validate: ((player: Player, params: Params) -> boolean?)?,
 	server: ((player: Player, params: Params) -> ())?,
 }
@@ -281,6 +301,8 @@ export type StartOptions = {
 	visible: ((player: Player?, params: Params, name: string, owner: boolean) -> boolean?)?,
 	soundGroup: ((sound: Sound, name: string) -> SoundGroup?)?,
 	camera: ((player: Player?, params: Params, name: string, owner: boolean) -> boolean?)?,
+	sound: ((name: string, parent: Instance, effect: string, properties: Options?) -> any)?,
+	animation: ((name: string, effect: string) -> (Animation | string | number | { id: string | number, priority: Enum.AnimationPriority?, looped: boolean? })?)?,
 }
 
 return {}

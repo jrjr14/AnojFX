@@ -186,6 +186,8 @@ Aset dicari dengan urutan berikut: `assets` milik efek → folder `Assets` di da
 | `fx:light(posisi?, opsi)` | kilatan PointLight. Opsi: `color`, `accent`, `brightness` (5), `range` (16), `fadeIn`, `time`, `fadeOut`, `shadows`. Part-nya dipakai ulang lewat pool. |
 | `fx:highlight(target?, opsi)` | Highlight di karakter atau model. Opsi: `color`, `accent`, `outline`, `fill` (0.5), `onTop`, `fadeIn`, `time` (`math.huge` = sampai efek selesai), `fadeOut` |
 | `fx:texture(sumber)` | ubah nama texture, angka ID, atau Decal menjadi `rbxassetid://…` |
+| `fx:attach(aset, part?, opsi)` | tempel template ke bagian badan atau part lain (default HRP). Isi Folder template diperlakukan satu per satu: Attachment dipindah ke part dengan `offset` dan `direction`, Highlight memakai `Adornee` = model part itu (atau `adornee`) dan memudar selama attribute `FadeTime`, sisanya ditaruh di part. Opsi: `offset` (Vector3/CFrame), `direction` (Vector3 dunia; sumbu -Z Attachment menghadap ke sana), `adornee`, `scale` (ukuran partikel), `amount`, `lifetime` (setelahnya emitter dan trail dimatikan lalu dihapus), `play = false`. Mengembalikan daftar objek yang ditempel. |
+| `fx:hitstop(durasi, model?, opsi)` | hentikan sebentar semua animasi yang sedang jalan di model-model itu (default karakter pemilik), lalu lanjutkan. Opsi `speed` (0) untuk melambat, bukan berhenti. Kecepatan hanya dikembalikan kalau belum diubah script lain. Mengembalikan fungsi untuk mengakhirinya lebih cepat. |
 
 ### Tanah dan batu
 Semua fungsi di bawah ini otomatis menyesuaikan kemiringan tanah, mengabaikan karakter, lalu menghilang sendiri.
@@ -208,6 +210,8 @@ fx:rocks({ at = ground, count = 12, radius = 7 })
 fx:debris({ at = ground, count = 8 })
 fx:light(ground * CFrame.new(0, 2, 0), { color = Color3.fromRGB(255, 210, 150) })
 ```
+
+| `fx:mark(texture?, posisi?, arah?, opsi)` | bekas di permukaan apa saja (dinding, meja, tong). Ray ditembakkan dari `posisi` ke `arah` (default ke bawah) sejauh `depth` (8); kalau kena, decal menempel menghadap permukaan itu. Opsinya sama dengan `fx:crack`. Mengembalikan `nil` kalau tidak kena apa-apa. |
 
 ### Waktu
 | Fungsi | Hasil |
@@ -276,6 +280,8 @@ Opsi yang umum dipakai: `fadeIn`, `time`, `fadeOut`.
 |---|---|
 | `AnojFX.start({ effects, assets, ...kait })` | wajib dipanggil sekali di server **dan** di client. Kait dijelaskan di bagian [Kait untuk game](#kait-untuk-game) |
 | `AnojFX.hooks({ ...kait })` | pasang, ganti, atau lepas kait setelah `start`. Juga menerima `maxDelay`, `maxActive`, dan `poolSize`. |
+| `AnojFX.bind(model, nama, nilai?)` / `AnojFX.unbind(model, nama)` | efek menetap, misalnya aura. Disimpan sebagai attribute `AnojFX_<nama>` dan tag `AnojFXBound`, jadi pemain yang masuk belakangan atau yang baru menerima stream model itu tetap melihatnya. Panggil di server agar semua pemain melihat, atau di client untuk diri sendiri. Efek berjalan sampai di-`unbind`, nilainya berubah (efek diulang dengan `params.value` baru), atau modelnya keluar dari game. Efek menetap tidak dihitung di `maxActive` dan tidak dibatasi `maxDuration`. |
+| `AnojFX.bound(model)` | nama efek menetap yang sedang jalan di model itu (client) |
 | `AnojFX.lockCamera(alasan)` | kunci kamera untuk cutscene atau UI milik game. Efek yang sedang memegang kamera langsung melepasnya. Mengembalikan fungsi untuk membuka kunci; kunci baru lepas setelah semua alasan dibuka. |
 | `AnojFX.play(nama, params?)` | **client**: putar efek dan replikasi kalau `replicate`, lalu kembalikan `Handle`. **server**: kirim ke semua client (`params.player` = pemilik, `params.targets` = daftar pemain tertentu) |
 | `AnojFX.preview(nama, params?)` | putar efek lokal tanpa cooldown dan tanpa replikasi (untuk testing) |
@@ -344,6 +350,10 @@ AnojFX.start({
 | `visible(player, params, name, owner)` | `boolean` | `false` berarti efek tidak diputar di layar ini. `owner` bernilai `true` untuk efek milik pemain lokal, jadi game bisa memilih tetap memutar efek sendiri. |
 | `soundGroup(sound, name)` | `SoundGroup` / `nil` | SoundGroup untuk `fx:sound` dan suara di dalam template yang belum punya SoundGroup |
 | `camera(player, params, name, owner)` | `boolean` | `false` berarti efek ini tidak boleh menggerakkan kamera. Untuk mengunci semua efek sekaligus, pakai `AnojFX.lockCamera`. |
+| `sound(nama, parent, efek, props)` | apa saja | dipanggil saat `fx:sound` menerima nama (teks tanpa `://`). Cocok untuk game yang menyimpan asset ID di satu tempat atau memakai Audio API. Nilai kembaliannya diteruskan sebagai hasil `fx:sound`. `parent` adalah HRP pemilik, atau part sementara di posisi efek. |
+| `animation(nama, efek)` | `Animation`, ID, atau `{ id, priority?, looped? }` | dipanggil saat `fx:animation` menerima nama. `priority` dan `looped` dipakai kalau tidak diisi saat memanggil. |
+
+Warna aksen juga bisa diatur per pemanggilan lewat `params.color`, yang menang atas kait `color`. Berguna untuk efek NPC yang tidak punya pemain.
 
 Untuk guncangan di luar efek, panggil `AnojFX.Camera.shake(preset atau power, ...)`. Dengan begitu game cukup memakai satu sistem shake, dan kait `shake` berlaku juga di sana.
 
@@ -353,6 +363,8 @@ Untuk guncangan di luar efek, panggil `AnojFX.Camera.shake(preset atau power, ..
 - Server memeriksa setiap permintaan: efek harus terdaftar dan `replicate = true`, ada rate limit (20 burst, 10/detik per pemain), cooldown, sanitasi parameter (tanpa NaN, maksimal 32 key, kedalaman 3), lalu `validate`.
 - `params.character` harus karakter milik pengirim. Selain itu permintaan ditolak, kecuali efeknya memakai `allowCharacter = true`. Instance lain di `params` tidak bisa dicek otomatis; periksa sendiri di `validate`.
 - Setiap paket diberi cap waktu `params.sent` (waktu server). Di layar pemain lain, efek yang tiba lebih telat dari `maxDelay` dilewati, dan lama keterlambatannya tersedia di `fx.latency` supaya efek bisa memajukan waktunya sendiri. Key `sent` dipakai AnojFX, jadi jangan dipakai untuk parameter lain.
+- Server hanya mengirim efek ke pemain yang karakternya berada dalam `range` efek ditambah 100 stud (`AnojFX.Net.rangeMargin`) dari posisi efek. Pemilik efek dan pemain tanpa karakter selalu dikirimi. Daftar `params.targets` dari server tidak disaring.
+- Paket yang membawa `params.character` diberi tanda `params.hasCharacter`. Kalau karakter itu belum ter-stream di client penerima (StreamingEnabled), efeknya dilewati, bukannya diputar di tempat yang salah. Efek pemain lain yang tidak punya posisi sama sekali juga dilewati. Key `hasCharacter` dipakai AnojFX.
 - Untuk damage atau hitbox, gunakan `server = function(player, params) ... end` atau logika server milikmu sendiri. Jangan percaya angka yang dikirim client.
 - Pemain bisa mematikan VFX pemain lain lewat `AnojFX.setEnabled(false)` dan mematikan shake lewat `AnojFX.setShake(false)`.
 
@@ -363,16 +375,21 @@ Untuk guncangan di luar efek, panggil `AnojFX.Camera.shake(preset atau power, ..
 - `limit` per efek menghentikan salinan paling lama dari efek yang sama milik pemain yang sama.
 - `range` (default 600) melewati efek pemain lain yang terlalu jauh dari kamera.
 - Part dari `fx:light`, `fx:rocks` (tanpa `template`), dan `fx:debris` disimpan di pool dan dipakai ulang, sehingga tawuran ramai tidak terus membuat dan menghapus part.
+- Efek pemain lain diputar dengan detail lebih rendah semakin jauh dari kamera: penuh sampai `AnojFX.Runner.detailNear` (60 stud), lalu turun sampai `detailMin` (0,25) di ujung `range`. Nilainya ada di `fx.detail` dan otomatis mengalikan partikel di `fx:spawn`, `fx:attach`, `fx:play`, dan `fx:burst`. Matikan per efek dengan `detail = false`.
 
 ## Tes
 
-Tes unit ada di folder `tests` dan tidak ikut paket Wally. Cara menjalankannya:
+Tes unit ada di folder `tests` dan tidak ikut paket Wally. Modul `*.spec` jalan di server, `*.client.spec` di client. Cara menjalankannya:
 
-1. `rojo serve test.project.json`, lalu sambungkan plugin Rojo di place kosong.
-2. Tekan Play, lalu jalankan di command bar server:
+1. `rojo serve test.project.json`, lalu sambungkan plugin Rojo di place kosong yang punya karakter (tes client butuh karakter dan Animator).
+2. Tekan Play, lalu jalankan di command bar server dan di command bar client:
 
 ```lua
-require(game.ServerStorage.AnojFXTests.RunTests)(game.ReplicatedStorage.AnojFX)
+require(game.ReplicatedStorage.AnojFXTests.RunTests)(game.ReplicatedStorage.AnojFX)
 ```
 
-Hasilnya muncul di Output: `[AnojFX tests] N run, N passed, 0 failed`.
+Hasilnya muncul di Output: `[AnojFX tests, server] N run, N passed, 0 failed` dan baris yang sama untuk client.
+
+## CI
+
+Setiap push ke `main` dan setiap pull request menjalankan `luau-lsp analyze` pada `src` dan `tests` lewat GitHub Actions (`.github/workflows/ci.yml`). Tes unit butuh Roblox, jadi tetap dijalankan di Studio.

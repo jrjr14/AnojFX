@@ -1,7 +1,7 @@
 --!strict
 local Hooks = {}
 
-Hooks.KEYS = { "color", "shake", "amount", "visible", "soundGroup", "camera" }
+Hooks.KEYS = { "color", "shake", "amount", "visible", "soundGroup", "camera", "sound", "animation" }
 
 local callbacks: { [string]: ((...any) -> any)? } = {}
 

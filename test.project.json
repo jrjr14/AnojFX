@@ -3,9 +3,7 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "AnojFX": { "$path": "src" }
-    },
-    "ServerStorage": {
+      "AnojFX": { "$path": "src" },
       "AnojFXTests": { "$path": "tests" }
     }
   }

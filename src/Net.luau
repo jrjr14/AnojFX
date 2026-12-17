@@ -1,5 +1,7 @@
 local Players = game:GetService("Players")
 
+local Util = require(script.Parent.Util)
+
 local Net = {}
 
 local REMOTE_NAME = "AnojFXNet"
@@ -26,6 +28,35 @@ local ALLOWED = {
 local remote: RemoteEvent? = nil
 local queue = {}
 local buckets = {}
+local source = nil
+
+Net.rangeMargin = 100
+
+local function mark(params)
+	params.hasCharacter = if typeof(params.character) == "Instance" then true else nil
+	return params
+end
+
+function Net.recipients(definition, owner: Player?, params, exclude: Player?): { Player }
+	local list = {}
+	local range = if definition and type(definition.range) == "number" then definition.range else 600
+	local origin = if range ~= math.huge then Util.origin(owner, params) else nil
+	for _, player in Players:GetPlayers() do
+		if player ~= exclude then
+			local include = true
+			if origin and player ~= owner then
+				local character = player.Character
+				if character and (character:GetPivot().Position - origin.Position).Magnitude > range + Net.rangeMargin then
+					include = false
+				end
+			end
+			if include then
+				table.insert(list, player)
+			end
+		end
+	end
+	return list
+end
 
 local function finite(value: number): boolean
 	return value == value and math.abs(value) ~= math.huge
@@ -90,6 +121,7 @@ local function allow(player: Player): boolean
 end
 
 function Net.server(runner, root: Instance)
+	source = runner
 	local existing = root:FindFirstChild(REMOTE_NAME)
 	if existing and existing:IsA("RemoteEvent") then
 		remote = existing
@@ -129,6 +161,7 @@ function Net.server(runner, root: Instance)
 			end
 		end
 		clean.sent = stamp(clean.sent)
+		mark(clean)
 		if type(definition.validate) == "function" then
 			local ok, allowed = pcall(definition.validate, player, clean)
 			if not ok then
@@ -147,10 +180,8 @@ function Net.server(runner, root: Instance)
 				end
 			end)
 		end
-		for _, other in Players:GetPlayers() do
-			if other ~= player then
-				event:FireClient(other, name, player, clean)
-			end
+		for _, other in Net.recipients(definition, player, clean, player) do
+			event:FireClient(other, name, player, clean)
 		end
 	end)
 end
@@ -195,15 +226,14 @@ function Net.broadcast(name: string, player: Player?, params, targets: { Player 
 	end
 	local clean = sanitize(params, 0) or {}
 	clean.sent = workspace:GetServerTimeNow()
-	if targets then
-		for _, target in targets do
-			remote:FireClient(target, name, player, clean)
-		end
-	else
-		remote:FireAllClients(name, player, clean)
+	mark(clean)
+	local list = targets or Net.recipients(source and source.registry[name], player, clean, nil)
+	for _, target in list do
+		remote:FireClient(target, name, player, clean)
 	end
 end
 
 Net.sanitize = sanitize
+Net.mark = mark
 
 return Net

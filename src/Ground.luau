@@ -40,6 +40,8 @@ local function ignoreList(context): { Instance }
 	return list
 end
 
+Ground.ignore = ignoreList
+
 local function surface(result: RaycastResult): (Enum.Material, Color3)
 	local material = result.Material
 	local hit = result.Instance

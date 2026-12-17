@@ -6,6 +6,7 @@ local Runner = require(script.Runner)
 local Net = require(script.Net)
 local Hooks = require(script.Hooks)
 local Pool = require(script.Pool)
+local Bind = require(script.Bind)
 local Types = require(script.Types)
 
 export type Target = Types.Target
@@ -19,7 +20,7 @@ export type ShakeHandle = Types.ShakeHandle
 
 local AnojFX = {}
 
-AnojFX.version = "0.3.0"
+AnojFX.version = "0.4.0"
 AnojFX.Pool = Pool
 
 AnojFX.Scope = require(script.Scope)
@@ -66,6 +67,9 @@ end
 
 function AnojFX.addEffect(definition: Definition)
 	Runner.register(definition)
+	if started and AnojFX.isClient then
+		Bind.refreshAll()
+	end
 	return AnojFX
 end
 
@@ -75,6 +79,9 @@ function AnojFX.addEffects(container: Instance)
 		loadModule(container)
 	else
 		scan(container)
+	end
+	if started and AnojFX.isClient then
+		Bind.refreshAll()
 	end
 	return AnojFX
 end
@@ -109,6 +116,18 @@ function AnojFX.lockCamera(reason: string): () -> ()
 	return AnojFX.Camera.lock(reason)
 end
 
+function AnojFX.bind(model: Instance, name: string, value: any?)
+	Bind.set(model, name, value)
+end
+
+function AnojFX.unbind(model: Instance, name: string)
+	Bind.clear(model, name)
+end
+
+function AnojFX.bound(model: Instance): { string }
+	return Bind.active(model)
+end
+
 function AnojFX.start(options: StartOptions?)
 	if options then
 		configure(options)
@@ -127,6 +146,7 @@ function AnojFX.start(options: StartOptions?)
 		Net.server(Runner, script)
 	else
 		Net.client(Runner, script)
+		Bind.start(Runner)
 		if not (options and options.motion == false) then
 			AnojFX.Motion.start()
 		end

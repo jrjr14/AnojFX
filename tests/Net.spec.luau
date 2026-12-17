@@ -1,5 +1,6 @@
 return function(t, root)
 	local Net = require(root.Net)
+	local Players = game:GetService("Players")
 	local expect = t.expect
 
 	t.test("drops NaN and infinite numbers", function()
@@ -49,5 +50,41 @@ return function(t, root)
 		expect.equal(clean.f, nil)
 		expect.equal(clean.co, nil)
 		expect.equal(clean.ok, true)
+	end)
+
+	t.test("marks params that carry a character", function()
+		local model = Instance.new("Model")
+		expect.equal(Net.mark({ character = model }).hasCharacter, true)
+		expect.equal(Net.mark({}).hasCharacter, nil)
+	end)
+
+	t.test("players far outside the range do not receive the effect", function()
+		local player = Players:GetPlayers()[1]
+		if not player or not player.Character then
+			error("needs one player with a character")
+		end
+		local far = player.Character:GetPivot().Position + Vector3.new(5000, 0, 0)
+		local list = Net.recipients({ range = 100 }, nil, { at = far }, nil)
+		expect.equal(table.find(list, player), nil)
+	end)
+
+	t.test("players inside the range, and the owner, receive the effect", function()
+		local player = Players:GetPlayers()[1]
+		if not player or not player.Character then
+			error("needs one player with a character")
+		end
+		local near = player.Character:GetPivot().Position
+		expect.truthy(table.find(Net.recipients({ range = 100 }, nil, { at = near }, nil), player))
+		local far = near + Vector3.new(5000, 0, 0)
+		expect.truthy(table.find(Net.recipients({ range = 100 }, player, { at = far }, nil), player))
+	end)
+
+	t.test("an infinite range reaches everyone", function()
+		local player = Players:GetPlayers()[1]
+		if not player then
+			error("needs one player")
+		end
+		local far = Vector3.new(1e6, 0, 0)
+		expect.truthy(table.find(Net.recipients({ range = math.huge }, nil, { at = far }, nil), player))
 	end)
 end

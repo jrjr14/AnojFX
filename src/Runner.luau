@@ -51,8 +51,9 @@ function Handle:stop()
 		return
 	end
 	self._playing = false
-	if Runner.active[self] then
-		Runner.active[self] = nil
+	Runner.active[self] = nil
+	if self._counted then
+		self._counted = false
 		Runner.count -= 1
 	end
 	local definition = self._definition
@@ -189,35 +190,57 @@ function Runner.ready(definition, player: Player?, minimum: number?): boolean
 	return true
 end
 
-local function culled(definition, player: Player?, params, owner: boolean): boolean
-	if not RunService:IsClient() then
-		return false
-	end
-	if Hooks.has("visible") and Hooks.call("visible", player, params, definition.name, owner) == false then
+Runner.detailNear = 60
+Runner.detailMin = 0.25
+
+Runner.origin = Util.origin
+
+local function missing(player: Player?, params): boolean
+	if params.hasCharacter == true and typeof(params.character) ~= "Instance" then
 		return true
 	end
+	if player and params.at == nil and params.character == nil and player.Character == nil then
+		return true
+	end
+	return false
+end
+
+local function culled(definition, player: Player?, params, owner: boolean): (boolean, number?)
+	if not RunService:IsClient() then
+		return false, nil
+	end
+	if Hooks.has("visible") and Hooks.call("visible", player, params, definition.name, owner) == false then
+		return true, nil
+	end
 	if owner then
-		return false
+		return false, nil
 	end
 	local localPlayer = Players.LocalPlayer
 	if localPlayer and localPlayer:GetAttribute("AnojFXNoVFX") == true then
-		return true
+		return true, nil
 	end
-	local range = definition.range or 600
-	if range == math.huge then
-		return false
+	if missing(player, params) then
+		return true, nil
 	end
-	local origin = Util.toCFrame(params.at)
-	if not origin and typeof(params.character) == "Instance" then
-		origin = Util.toCFrame(params.character)
-	end
-	if not origin and player and player.Character then
-		origin = player.Character:GetPivot()
-	end
+	local origin = Runner.origin(player, params)
 	if not origin then
-		return false
+		return false, nil
 	end
-	return (origin.Position - workspace.CurrentCamera.CFrame.Position).Magnitude > range
+	local distance = (origin.Position - workspace.CurrentCamera.CFrame.Position).Magnitude
+	local range = definition.range or 600
+	return distance > range, distance
+end
+
+local function detailFor(definition, distance: number?): number
+	if definition.detail == false or not distance then
+		return 1
+	end
+	local near = Runner.detailNear
+	local range = definition.range or 600
+	if distance <= near or range == math.huge or range <= near then
+		return 1
+	end
+	return Util.remap(distance, near, range, 1, Runner.detailMin)
 end
 
 local function enforceLimit(definition, player: Player?)
@@ -249,13 +272,13 @@ local function makeRoom(owner: boolean): boolean
 	end
 	local oldest = nil
 	for handle in Runner.active do
-		if not handle.owner and (oldest == nil or handle.started < oldest.started) then
+		if handle._counted and not handle.owner and (oldest == nil or handle.started < oldest.started) then
 			oldest = handle
 		end
 	end
 	if not oldest then
 		for handle in Runner.active do
-			if oldest == nil or handle.started < oldest.started then
+			if handle._counted and (oldest == nil or handle.started < oldest.started) then
 				oldest = handle
 			end
 		end
@@ -266,21 +289,26 @@ local function makeRoom(owner: boolean): boolean
 	return true
 end
 
-function Runner.run(definition, player: Player?, params: { [string]: any }?, owner: boolean)
+function Runner.run(definition, player: Player?, params: { [string]: any }?, owner: boolean, persist: boolean?)
 	local input = params or {}
 	local latency = 0
-	if not owner and type(input.sent) == "number" then
-		latency = math.max(0, workspace:GetServerTimeNow() - input.sent)
-		if latency > (definition.maxDelay or Runner.maxDelay) then
+	local detail = 1
+	if not persist then
+		if not owner and type(input.sent) == "number" then
+			latency = math.max(0, workspace:GetServerTimeNow() - input.sent)
+			if latency > (definition.maxDelay or Runner.maxDelay) then
+				return nil
+			end
+		end
+		local skip, distance = culled(definition, player, input, owner)
+		if skip then
 			return nil
 		end
-	end
-	if culled(definition, player, input, owner) then
-		return nil
-	end
-	enforceLimit(definition, player)
-	if not makeRoom(owner) then
-		return nil
+		detail = detailFor(definition, distance)
+		enforceLimit(definition, player)
+		if not makeRoom(owner) then
+			return nil
+		end
 	end
 	folder()
 
@@ -288,17 +316,24 @@ function Runner.run(definition, player: Player?, params: { [string]: any }?, own
 	local context = Context.new(Runner, definition, player, input, owner)
 	context.scope = scope
 	context.latency = latency
+	context.detail = detail
+	context.persist = persist == true
 	local handle = Handle.new(definition, context)
 	context._handle = handle
 	Runner.active[handle] = true
-	Runner.count += 1
+	if not persist then
+		handle._counted = true
+		Runner.count += 1
+	end
 
 	scope:add(function()
 		Camera.release(context, definition.release or 0.5)
 	end)
-	scope:add(task.delay(definition.maxDuration or 60, function()
-		handle:stop()
-	end))
+	if not persist then
+		scope:add(task.delay(definition.maxDuration or 60, function()
+			handle:stop()
+		end))
+	end
 
 	local thread = task.spawn(function()
 		local ok, problem = xpcall(definition.play, debug.traceback, context, input)
@@ -309,10 +344,10 @@ function Runner.run(definition, player: Player?, params: { [string]: any }?, own
 		end
 		while scope:isAlive() do
 			local remaining = context._lingerUntil - os.clock()
-			if remaining <= 0 then
+			if remaining <= 0 and not persist then
 				break
 			end
-			task.wait(math.min(remaining, 0.25))
+			task.wait(if persist then 0.5 else math.min(remaining, 0.25))
 		end
 		handle:stop()
 	end)

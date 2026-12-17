@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0
+
+### Baru
+- `fx:attach(aset, part?, opsi)`: tempel template Folder berisi Attachment, emitter, trail, dan Highlight ke bagian badan, dengan `offset`, `direction`, `scale`, `amount`, dan `lifetime`.
+- `fx:mark(texture?, posisi?, arah?, opsi)`: bekas di dinding atau permukaan apa saja, menghadap permukaan yang kena ray.
+- `fx:hitstop(durasi, model?, opsi)`: hentikan animasi sebentar saat pukulan kena.
+- Efek menetap lewat `AnojFX.bind`, `AnojFX.unbind`, dan `AnojFX.bound`, misalnya aura. Pemain yang masuk belakangan juga melihatnya.
+- Kait `sound` dan `animation`: `fx:sound` dan `fx:animation` bisa menerima nama, lalu game yang mengubahnya menjadi suara atau animasi.
+- `params.color` mengganti warna aksen untuk satu pemanggilan, misalnya efek NPC.
+- Detail partikel turun sesuai jarak untuk efek pemain lain (`fx.detail`, `Runner.detailNear`, `Runner.detailMin`, `detail = false` per efek). `fx:burst` ikut dikalikan.
+- Workflow GitHub Actions yang menjalankan `luau-lsp analyze`.
+- Tes client (`*.client.spec`).
+
+### Berubah
+- Server hanya mengirim efek ke pemain dalam `range` efek ditambah `Net.rangeMargin` (100 stud). Pemilik efek tetap selalu dikirimi.
+- Efek yang membawa karakter yang belum ter-stream di client penerima dilewati. Key `hasCharacter` dipakai AnojFX.
+- Tes sekarang ada di `ReplicatedStorage.AnojFXTests` dan dijalankan di server dan client.
+
 ## 0.3.0
 
 ### Baru

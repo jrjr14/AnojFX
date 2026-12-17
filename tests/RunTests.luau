@@ -56,10 +56,19 @@ local function runOne(callback: () -> (), timeout: number): (string, string?)
 	return if ok then "PASS" else "FAIL", if ok then nil else tostring(problem)
 end
 
+local function wanted(name: string, client: boolean): boolean
+	if not string.match(name, "%.spec$") then
+		return false
+	end
+	local clientOnly = string.match(name, "%.client%.spec$") ~= nil
+	return clientOnly == client
+end
+
 return function(root: Instance, filter: string?, timeout: number?)
 	local totals = { run = 0, passed = 0, failed = 0, failures = {} }
+	local client = game:GetService("RunService"):IsClient()
 	for _, module in script.Parent:GetChildren() do
-		if module:IsA("ModuleScript") and string.match(module.Name, "%.spec$") and (filter == nil or string.find(module.Name, filter, 1, true)) then
+		if module:IsA("ModuleScript") and wanted(module.Name, client) and (filter == nil or string.find(module.Name, filter, 1, true)) then
 			local loaded, suite = pcall(require, module)
 			if not loaded or type(suite) ~= "function" then
 				totals.run += 1
@@ -88,6 +97,6 @@ return function(root: Instance, filter: string?, timeout: number?)
 			end
 		end
 	end
-	print(string.format("[AnojFX tests] %d run, %d passed, %d failed", totals.run, totals.passed, totals.failed))
+	print(string.format("[AnojFX tests, %s] %d run, %d passed, %d failed", if client then "client" else "server", totals.run, totals.passed, totals.failed))
 	return totals
 end

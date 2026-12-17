@@ -94,6 +94,17 @@ function Util.toCFrame(target, fallback: CFrame?): CFrame?
 	return fallback
 end
 
+function Util.origin(player: Player?, params: { [string]: any }): CFrame?
+	local origin = Util.toCFrame(params.at)
+	if not origin and typeof(params.character) == "Instance" then
+		origin = Util.toCFrame(params.character)
+	end
+	if not origin and player and player.Character then
+		origin = player.Character:GetPivot()
+	end
+	return origin
+end
+
 function Util.alignToNormal(position: Vector3, normal: Vector3): CFrame
 	local axis = Vector3.yAxis:Cross(normal)
 	if axis.Magnitude < 1e-4 then

@@ -36,6 +36,7 @@ function Context.new(runner, definition, player: Player?, params: { [string]: an
 	self._hooked = {}
 	self._tweens = {}
 	self.latency = 0
+	self.detail = 1
 
 	local character = params.character
 	if typeof(character) ~= "Instance" then
@@ -197,15 +198,161 @@ function Context:spawn(asset: string | Instance, at: Target?, options: { [string
 	end
 
 	if options.play ~= false then
-		local length = Emit.play(clone, self.scope, options.amount)
+		local length = Emit.play(clone, self.scope, (options.amount or 1) * self.detail)
 		self:linger(length)
 	end
 	return clone
 end
 
+local function scaleSequence(sequence: NumberSequence, factor: number): NumberSequence
+	local points = {}
+	for _, point in sequence.Keypoints do
+		table.insert(points, NumberSequenceKeypoint.new(point.Time, point.Value * factor, point.Envelope * factor))
+	end
+	return NumberSequence.new(points)
+end
+
+local function turnToward(part: BasePart, direction: any): CFrame
+	if typeof(direction) ~= "Vector3" or direction.Magnitude < 1e-3 then
+		return CFrame.identity
+	end
+	return CFrame.lookAlong(Vector3.zero, part.CFrame:VectorToObjectSpace(direction.Unit))
+end
+
+local function holderChildren(clone: Instance): ({ Instance }, boolean)
+	if clone:IsA("Folder") or clone:IsA("Model") or clone:IsA("Configuration") then
+		return clone:GetChildren(), true
+	end
+	return { clone }, false
+end
+
+function Context:attach(asset: string | Instance, part: BasePart?, options: { [string]: any }?): { Instance }
+	options = options or {}
+	local target = part or self.root
+	if not target then
+		return {}
+	end
+	local clone = self:asset(asset):Clone()
+	local children, holder = holderChildren(clone)
+	local offset = options.offset
+	local shift = if typeof(offset) == "Vector3" then CFrame.new(offset) elseif typeof(offset) == "CFrame" then offset else CFrame.identity
+	local turn = turnToward(target, options.direction)
+	local scale = options.scale
+	local placed = {}
+	for _, child in children do
+		if child:IsA("Attachment") then
+			child.CFrame = shift * turn * child.CFrame
+		elseif child:IsA("Highlight") then
+			child.Adornee = options.adornee or target:FindFirstAncestorOfClass("Model") or target
+		end
+		if type(scale) == "number" and scale ~= 1 then
+			for _, emitter in Util.each(child, "ParticleEmitter") do
+				local particle = emitter :: ParticleEmitter
+				particle.Size = scaleSequence(particle.Size, scale)
+			end
+		end
+		self:_applyHooks(child)
+		child.Parent = target
+		self.scope:add(child)
+		table.insert(placed, child)
+	end
+	if holder then
+		clone:Destroy()
+	end
+
+	local lifetime = options.lifetime
+	local longest = 0
+	for _, child in placed do
+		if child:IsA("Highlight") then
+			local fade = child:GetAttribute("FadeTime")
+			local time = if type(fade) == "number" then fade elseif type(lifetime) == "number" then lifetime else 0.3
+			self:tween(child, time, { FillTransparency = 1, OutlineTransparency = 1 }, "Quad", "In")
+			longest = math.max(longest, time)
+		elseif options.play ~= false then
+			longest = math.max(longest, Emit.play(child, self.scope, (options.amount or 1) * self.detail))
+		end
+	end
+	self:linger(longest)
+
+	if type(lifetime) == "number" then
+		local tail = 0
+		for _, child in placed do
+			tail = math.max(tail, Emit.lifetime(child))
+			for _, trail in Util.each(child, "Trail") do
+				tail = math.max(tail, (trail :: Trail).Lifetime)
+			end
+		end
+		self:linger(lifetime + tail)
+		self:delay(lifetime, function()
+			for _, child in placed do
+				if child.Parent then
+					Emit.stop(child)
+				end
+			end
+		end)
+		for _, child in placed do
+			self:remove(child, lifetime + tail)
+		end
+	end
+	return placed
+end
+
+function Context:mark(texture: any?, at: Target?, direction: Vector3?, options: { [string]: any }?): BasePart?
+	options = options or {}
+	local origin = Util.toCFrame(at) or self:origin()
+	local ray = direction or -origin.UpVector
+	if ray.Magnitude < 1e-3 then
+		return nil
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = Ground.ignore(self)
+	local result = workspace:Raycast(origin.Position, ray.Unit * (options.depth or 8), params)
+	if not result then
+		return nil
+	end
+	return Ground.crack(self, texture, Util.alignToNormal(result.Position, result.Normal), options)
+end
+
+function Context:hitstop(duration: number, targets: { Instance }?, options: { [string]: any }?): () -> ()
+	local speed = if options and type(options.speed) == "number" then options.speed else 0
+	local frozen = {}
+	for _, model in targets or { self.character } do
+		if typeof(model) == "Instance" then
+			local animator = model:FindFirstChildWhichIsA("Animator", true)
+			if animator then
+				for _, track in (animator :: Animator):GetPlayingAnimationTracks() do
+					table.insert(frozen, { track = track, speed = track.Speed })
+					track:AdjustSpeed(track.Speed * speed)
+				end
+			end
+		end
+	end
+	local function restore()
+		for _, entry in frozen do
+			local track = entry.track
+			if track.IsPlaying and math.abs(track.Speed - entry.speed * speed) < 1e-3 then
+				track:AdjustSpeed(entry.speed)
+			end
+		end
+		table.clear(frozen)
+	end
+	self.scope:add(restore)
+	self:delay(math.max(duration, 0), function()
+		self.scope:remove(restore)
+	end)
+	self:linger(duration)
+	return function()
+		self.scope:remove(restore)
+	end
+end
+
 function Context:accent(): (Color3 | ColorSequence)?
 	if self._accent == nil then
-		local value = Hooks.call("color", self.player, self.params, self.name)
+		local override = self.params.color
+		local value = if typeof(override) == "Color3" or typeof(override) == "ColorSequence"
+			then override
+			else Hooks.call("color", self.player, self.params, self.name)
 		local kind = typeof(value)
 		self._accent = if kind == "Color3" or kind == "ColorSequence" then value else false
 	end
@@ -280,13 +427,13 @@ end
 
 function Context:play(target: Instance, amount: number?): number
 	self:_applyHooks(target)
-	local length = Emit.play(target, self.scope, amount)
+	local length = Emit.play(target, self.scope, (amount or 1) * self.detail)
 	self:linger(length)
 	return length
 end
 
 function Context:burst(target: Instance, count: number?)
-	Emit.burst(target, count)
+	Emit.burst(target, count, self.detail)
 	self:linger(Emit.lifetime(target))
 end
 
@@ -611,7 +758,29 @@ function Context:every(interval: number, duration: number?, callback: (index: nu
 	end)
 end
 
-function Context:sound(sound: string | number | Sound, parent: Instance?, properties: { [string]: any }?): Sound
+local function isName(value: any): boolean
+	return type(value) == "string" and not string.find(value, "://", 1, true)
+end
+
+function Context:_point(): BasePart
+	local part = Instance.new("Part")
+	part.Name = "AnojFXPoint"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Transparency = 1
+	part.Size = Vector3.one * 0.2
+	part.CFrame = self:origin()
+	part.Parent = self._runner.folder
+	task.delay(10, part.Destroy, part)
+	return part
+end
+
+function Context:sound(sound: string | number | Sound, parent: Instance?, properties: { [string]: any }?): any
+	if isName(sound) and Hooks.has("sound") then
+		return Hooks.call("sound", sound, parent or self.root or self:_point(), self.name, properties)
+	end
 	local instance: Sound
 	if typeof(sound) == "Instance" then
 		instance = (sound :: Sound):Clone()
@@ -640,14 +809,32 @@ function Context:animation(animation: Animation | string | number, properties: {
 	if not animator then
 		return nil
 	end
-	local source = animation
+	local source: any = animation
+	properties = properties or {}
+	if isName(animation) and Hooks.has("animation") then
+		local resolved = Hooks.call("animation", animation, self.name)
+		if type(resolved) == "table" then
+			local merged = table.clone(properties :: { [string]: any })
+			if merged.priority == nil then
+				merged.priority = resolved.priority
+			end
+			if merged.looped == nil then
+				merged.looped = resolved.looped
+			end
+			properties = merged
+			source = resolved.id
+		elseif resolved ~= nil then
+			source = resolved
+		end
+	end
 	if typeof(source) ~= "Instance" then
-		source = Instance.new("Animation")
-		source.AnimationId = if type(animation) == "number" then "rbxassetid://" .. animation else animation :: string
-		self.scope:add(source)
+		local created = Instance.new("Animation")
+		created.AnimationId = if type(source) == "number" then "rbxassetid://" .. source else tostring(source)
+		self.scope:add(created)
+		source = created
 	end
 	local track = animator:LoadAnimation(source :: Animation)
-	properties = properties or {}
+	properties = properties :: { [string]: any }
 	if properties.priority then
 		track.Priority = properties.priority
 	end

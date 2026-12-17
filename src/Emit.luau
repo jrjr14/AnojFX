@@ -159,10 +159,10 @@ function Emit.play(root: Instance, scope, multiplier: number?): number
 	return longest
 end
 
-function Emit.burst(root: Instance, count: number?)
+function Emit.burst(root: Instance, count: number?, factor: number?)
 	for _, emitter in Util.each(root, "ParticleEmitter") do
 		local particle = emitter :: ParticleEmitter
-		local amount = count or math.round((number(particle, "EmitCount") or 1) * Hooks.amount())
+		local amount = count or math.round((number(particle, "EmitCount") or 1) * Hooks.amount() * (factor or 1))
 		if amount > 0 then
 			particle:Emit(amount)
 		end
