@@ -15,7 +15,7 @@ Tambahkan ke `wally.toml` project kamu:
 
 ```toml
 [dependencies]
-AnojFX = "jrjr14/anojfx@0.1.0"
+AnojFX = "jrjr14/anojfx@0.1.1"
 ```
 
 Lalu jalankan:
